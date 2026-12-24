@@ -1,72 +1,31 @@
 <template>
-  <div class="review-view">
-    <header class="navbar">
-      <div class="navbar-left">
-        <MobileNavToggle :open="nav.open.value" label="打开主导航" @toggle="nav.toggle" />
-        <button class="logo" type="button" @click="goHome">
-          <BrandLogo :size="28" />
-        </button>
-        <nav class="nav-menu cw-offcanvas" :class="{ 'is-open': nav.open.value }" aria-label="主导航">
-          <div class="nav-drawer-head cw-only-phone">
-            <span>导航</span>
-            <button class="nav-drawer-close cw-tap" type="button" aria-label="收起导航" @click="nav.close">
-              <el-icon><Close /></el-icon>
-            </button>
-          </div>
-          <button class="nav-item" type="button" @click="goHome">题库</button>
-          <button class="nav-item" type="button">竞赛</button>
-          <button class="nav-item" type="button" @click="goDiscuss">讨论</button>
-          <button class="nav-item active" type="button">复习</button>
-          <LegalDrawerLinks />
-        </nav>
-      </div>
-
-      <div class="navbar-right">
-        <el-input
-          v-model="keyword"
-          placeholder="搜索复习题..."
-          size="small"
-          :prefix-icon="Search"
-          class="search-input"
-          clearable
-        />
-        <InboxButton />
-        <LegalHelpMenu class="cw-hide-phone" />
-        <el-tooltip content="全部复习内容" placement="bottom">
-          <el-button :icon="Tickets" circle size="small" @click="historyDrawerVisible = true" />
-        </el-tooltip>
-        <el-tooltip content="复习设置" placement="bottom">
-          <el-button :icon="Setting" circle size="small" @click="openConfigDialog" />
-        </el-tooltip>
-        <el-tooltip content="刷新" placement="bottom">
-          <el-button :icon="Refresh" circle size="small" :loading="loading" @click="loadReviewPage" />
-        </el-tooltip>
-      </div>
-    </header>
+  <div class="review-view cw-studio">
+    <AppNavBar active="review" show-search search-placeholder="搜索复习题..." v-model:search="keyword" />
 
     <main class="review-shell">
       <section class="overview-panel">
         <div class="overview-copy">
           <span class="eyebrow">今日复习 · {{ todayLabel }}</span>
-          <h1>把做过的题变成稳定手感</h1>
-          <p>这里会按 SM-2 复习计划拉取今天该练的题。进入题目后仍使用原来的详情页和编辑器，提交时会标记为 REVIEW。</p>
+          <h1>{{ todayHeading }}</h1>
+          <p>从这里进入题目，提交后将按你的复习设置记录结果。想找之前的错题，可以前往学习报告。</p>
 
           <div class="overview-actions">
-            <el-button class="start-button" type="primary" :disabled="!filteredTasks.length" @click="startReview">
+            <el-button type="primary" :disabled="loading || !filteredTasks.length" @click="startReview">
               开始复习
             </el-button>
+            <el-button plain @click="navigateTopLevel(router, '/report')">查看错题</el-button>
             <el-button plain @click="goFavorites">查看收藏</el-button>
           </div>
         </div>
 
         <div class="progress-card">
-          <div class="progress-ring" :aria-label="`今日进度 ${progressPercent}%`">
+          <div class="progress-ring" :aria-label="'今日进度 ' + progressLabel">
             <svg viewBox="0 0 140 140">
               <circle class="ring-track" cx="70" cy="70" r="58" />
               <circle class="ring-value" cx="70" cy="70" r="58" :style="ringStyle" />
             </svg>
             <div class="ring-text">
-              <strong>{{ progressPercent }}%</strong>
+              <strong>{{ progressLabel }}</strong>
               <span>今日进度</span>
             </div>
           </div>
@@ -74,15 +33,15 @@
           <div class="metric-grid">
             <div class="metric-item">
               <span>待复习</span>
-              <strong>{{ pendingTasks }}</strong>
+              <strong>{{ loading || errorMessage ? '—' : pendingTasks }}</strong>
             </div>
             <div class="metric-item">
               <span>每日上限</span>
-              <strong>{{ reviewConfig.reviewCount ?? '-' }}</strong>
+              <strong>{{ !configReady ? '—' : reviewConfig.reviewCount === 2147483647 ? '不限' : reviewConfig.reviewCount ?? '—' }}</strong>
             </div>
             <div class="metric-item">
               <span>复习模式</span>
-              <strong class="accent">{{ activePresetLabel }}</strong>
+              <strong class="accent">{{ configReady ? activePresetLabel : '—' }}</strong>
             </div>
           </div>
         </div>
@@ -92,22 +51,31 @@
         <div class="table-header">
           <div>
             <h2>待复习题目</h2>
-            <p>点击题目进入原来的编辑器页面</p>
+            <p>点击题目开始复习</p>
           </div>
           <div class="table-tools">
             <el-tag effect="plain" type="info">SM-2</el-tag>
-            <el-button :icon="Filter" text />
+            <el-tooltip content="全部复习内容" placement="bottom">
+              <el-button aria-label="全部复习内容" :icon="Tickets" circle size="small" @click="historyDrawerVisible = true" />
+            </el-tooltip>
+            <el-tooltip content="复习设置" placement="bottom">
+              <el-button aria-label="复习设置" :icon="Setting" circle size="small" :disabled="loading || !configReady" @click="openConfigDialog" />
+            </el-tooltip>
+            <el-tooltip content="刷新" placement="bottom">
+              <el-button aria-label="刷新复习" :icon="Refresh" circle size="small" :loading="loading" @click="loadReviewPage" />
+            </el-tooltip>
           </div>
         </div>
 
         <el-alert v-if="errorMessage" :title="errorMessage" type="error" show-icon :closable="false" class="state-alert" />
+        <el-alert v-else-if="!loading && !configReady" title="复习设置暂未加载，仍可练习今日题目。请刷新后再调整设置。" type="warning" :closable="false" />
 
         <el-table
           v-loading="loading"
           :data="filteredTasks"
           row-key="questionId"
           class="review-table"
-          empty-text="今天暂无需要复习的题目"
+          :empty-text="errorMessage ? '请刷新重试' : keyword.trim() ? '没有匹配的复习题目' : '今天暂无需要复习的题目'"
           @row-click="openQuestion"
         >
           <el-table-column label="状态" width="96">
@@ -134,7 +102,7 @@
               </div>
             </template>
           </el-table-column>
-          <el-table-column label="提交" width="140">
+          <el-table-column v-if="!isPhone" label="全站通过 / 提交" width="150">
             <template #default="{ row }">
               <span>{{ row.totalAc ?? 0 }} / {{ row.totalSubmit ?? 0 }}</span>
             </template>
@@ -271,21 +239,18 @@
 
     <ReviewHistoryDrawer v-model:visible="historyDrawerVisible" />
 
-    <MobileNavBackdrop v-if="nav.open.value" @close="nav.close" />
   </div>
 </template>
 
 <script setup lang="ts">
+import AppNavBar from '@/components/layout/AppNavBar.vue'
 import { computed, onActivated, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
   Clock,
-  Close,
-  Filter,
   QuestionFilled,
   Refresh,
-  Search,
   Setting,
   Tickets,
   VideoPlay,
@@ -294,14 +259,9 @@ import { errorText, isLocalFailure } from '@/api/request'
 import { logWarn } from '@/utils/logger'
 import reviewApi, { type ReviewConfig, type ReviewQuestionDto, type ReviewRecord } from '@/api/reviewApi'
 import ReviewHistoryDrawer from '@/components/review/ReviewHistoryDrawer.vue'
-import LegalDrawerLinks from '@/components/legal/LegalDrawerLinks.vue'
-import LegalHelpMenu from '@/components/legal/LegalHelpMenu.vue'
-import MobileNavToggle from '@/components/layout/MobileNavToggle.vue'
-import MobileNavBackdrop from '@/components/layout/MobileNavBackdrop.vue'
-import { useMobileNav } from '@/composables/useMobileNav'
 import { useBreakpoint } from '@/composables/useBreakpoint'
-import InboxButton from '@/components/notification/InboxButton.vue'
 import { navigateTopLevel } from '@/utils/navigation'
+import { key, tagsOf } from '@/utils/learningReport'
 
 type ReviewQuestion = ReviewQuestionDto & {
   questionId: string
@@ -360,7 +320,6 @@ const reviewPresets: ReviewPreset[] = [
 
 const router = useRouter()
 // 手机档 / 平板窄屏下主导航转成抽屉
-const nav = useMobileNav()
 const { isPhone } = useBreakpoint()
 const keyword = ref('')
 const loading = ref(false)
@@ -369,7 +328,8 @@ const configDialogVisible = ref(false)
 const historyDrawerVisible = ref(false)
 const activeConfigPanels = ref<string[]>([])
 const errorMessage = ref('')
-const selectedPreset = ref<PresetValue>('standard')
+const configReady = ref(false)
+const selectedPreset = ref<PresetValue>()
 const reviewTasks = ref<ReviewQuestion[]>([])
 const reviewRecord = ref<ReviewRecord | null>(null)
 const reviewConfig = ref<ReviewConfig>({})
@@ -393,14 +353,21 @@ const activePresetLabel = computed(() => {
 
 const pendingTasks = computed(() => reviewRecord.value?.pendingReviewQuestionIds?.length ?? reviewTasks.value.length)
 const completedTasks = computed(() => reviewRecord.value?.completedReviewQuestionIds?.length ?? 0)
+const todayHeading = computed(() => {
+  if (loading.value) return '正在读取复习安排'
+  if (errorMessage.value) return '复习安排暂不可用'
+  if (pendingTasks.value) return '今天还有 ' + pendingTasks.value + ' 道题'
+  return completedTasks.value ? '今天的复习已完成' : '今天暂无到期题目'
+})
 const totalTasks = computed(() => {
   const total = pendingTasks.value + completedTasks.value
   return total > 0 ? total : reviewTasks.value.length
 })
 const progressPercent = computed(() => {
-  if (totalTasks.value === 0) return 100
+  if (totalTasks.value === 0 || loading.value || errorMessage.value) return 0
   return Math.min(100, Math.round((completedTasks.value / totalTasks.value) * 100))
 })
+const progressLabel = computed(() => totalTasks.value && !loading.value && !errorMessage.value ? progressPercent.value + '%' : '—')
 const ringStyle = computed(() => {
   const circumference = 364.4
   return {
@@ -422,8 +389,8 @@ const normalizeListResponse = (res: any): ReviewQuestion[] => {
   return list
     .map((item: ReviewQuestionDto) => ({
       ...item,
-      questionId: String(item.questionId),
-      title: item.title || `题目 ${item.questionId}`,
+      questionId: key(item?.questionId),
+      title: item?.title || item?.questionTitle || `题目 ${item?.questionId}`,
     }))
     .filter((item: ReviewQuestion) => item.questionId)
 }
@@ -450,7 +417,7 @@ const inferPreset = () => {
     && preset.countCompileError === configForm.countCompileError
     && preset.masteredIntervalDays === configForm.masteredIntervalDays,
   )
-  selectedPreset.value = matched?.value || 'standard'
+  selectedPreset.value = matched?.value
 }
 
 const applyConfig = (config: ReviewConfig = {}) => {
@@ -465,14 +432,23 @@ const applyConfig = (config: ReviewConfig = {}) => {
 }
 
 const loadReviewPage = async () => {
+  if (loading.value) return
   loading.value = true
+  configReady.value = false
   errorMessage.value = ''
   try {
-    const [todayRes, configRes]: any[] = await Promise.all([reviewApi.getTodayReview(), reviewApi.getReviewConfig()])
-    const todayReview = normalizeTodayReviewResponse(todayRes)
+    const [today, config] = await Promise.allSettled([reviewApi.getTodayReview(), reviewApi.getReviewConfig()])
+    if (config.status === 'fulfilled' && config.value.data) {
+      applyConfig(config.value.data)
+      configReady.value = true
+    }
+    if (today.status === 'rejected') throw today.reason
+    if (!Array.isArray(today.value.data) && !Array.isArray(today.value.data?.questions)) {
+      throw new Error('Invalid review list')
+    }
+    const todayReview = normalizeTodayReviewResponse(today.value)
     reviewTasks.value = todayReview.questions
     reviewRecord.value = todayReview.record
-    applyConfig(configRes?.data || configRes || {})
   } catch (error) {
     errorMessage.value = '复习计划加载失败，请稍后重试'
     reviewTasks.value = []
@@ -483,6 +459,7 @@ const loadReviewPage = async () => {
 }
 
 const openConfigDialog = () => {
+  applyConfig(reviewConfig.value)
   configDialogVisible.value = true
 }
 
@@ -528,28 +505,12 @@ const getDifficultyLabel = (difficulty?: number) => {
   return '未标记'
 }
 
-const formatTags = (tags?: string) => {
-  if (!tags) return '暂无标签'
-  return tags
-    .split(/[,，、\s]+/)
-    .map((tag) => tag.trim())
-    .filter(Boolean)
-    .slice(0, 4)
-    .join('、')
-}
+const formatTags = (tags?: string) => tagsOf(tags).slice(0, 4).join('、') || '暂无标签'
 
 const getPassRate = (value?: number | string) => {
   const numeric = Number(value)
   if (!Number.isFinite(numeric)) return 0
   return Math.max(0, Math.min(100, Math.round(numeric)))
-}
-
-const goHome = () => {
-  navigateTopLevel(router, '/home')
-}
-
-const goDiscuss = () => {
-  navigateTopLevel(router, '/discuss')
 }
 
 const goFavorites = () => {
@@ -580,84 +541,6 @@ onActivated(loadReviewPage)
   font-family: var(--cw-font-sans);
 }
 
-.navbar {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  height: 58px;
-  padding: 0 28px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  background: rgba(255, 255, 255, 0.96);
-  border-bottom: 1px solid var(--cw-border);
-}
-
-.navbar-left,
-.navbar-right,
-.nav-menu {
-  display: flex;
-  align-items: center;
-}
-
-.navbar-left {
-  gap: 32px;
-}
-
-.navbar-right {
-  gap: 12px;
-}
-
-.logo,
-.nav-item {
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-}
-
-.logo {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 18px;
-  font-weight: 700;
-}
-
-.logo-icon {
-  color: var(--cw-brand);
-}
-
-.logo-text {
-  color: var(--cw-text-1);
-}
-
-.nav-menu {
-  gap: 4px;
-}
-
-.nav-item {
-  padding: 7px 15px;
-  border-radius: 6px;
-  color: var(--cw-text-2);
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.nav-item:hover,
-.nav-item.active {
-  color: var(--cw-brand);
-  background: var(--cw-brand-soft);
-}
-
-.search-input {
-  width: 220px;
-}
-
-.search-input :deep(.el-input__wrapper) {
-  border-radius: 999px;
-  background: var(--cw-bg-page);
-}
-
 .review-shell {
   width: min(1320px, calc(100% - 56px));
   margin: 0 auto;
@@ -671,15 +554,15 @@ onActivated(loadReviewPage)
 .review-table-panel {
   background: #ffffff;
   border: 1px solid var(--cw-border);
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.04);
+  border-radius: 24px;
+  box-shadow: var(--cw-shadow-card);
 }
 
 .overview-panel {
   min-height: 258px;
   padding: 34px 38px;
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(380px, 0.85fr);
+  grid-template-columns: minmax(0, 1.1fr) minmax(400px, 1fr);
   gap: 48px;
   align-items: center;
 }
@@ -705,7 +588,7 @@ onActivated(loadReviewPage)
   color: var(--cw-text-1);
   font-size: 34px;
   line-height: 1.22;
-  letter-spacing: 0;
+  letter-spacing: -.04em;
 }
 
 .overview-copy p {
@@ -719,14 +602,15 @@ onActivated(loadReviewPage)
 .overview-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
   margin-top: 26px;
 }
 
-.start-button {
-  min-width: 118px;
-  background: var(--cw-text-1);
-  border-color: var(--cw-text-1);
+.overview-actions .el-button {
+  margin: 0;
+  border-radius: 22px;
+  min-height: 40px;
 }
 
 .progress-card {
@@ -735,7 +619,7 @@ onActivated(loadReviewPage)
   align-items: center;
   gap: 26px;
   border: 1px solid var(--cw-bg-subtle);
-  border-radius: 8px;
+  border-radius: 18px;
   background: var(--cw-bg-page);
 }
 
@@ -797,9 +681,10 @@ onActivated(loadReviewPage)
 
 .metric-item {
   min-height: 82px;
-  padding: 14px 16px;
+  padding: 14px 8px;
+  text-align: center;
   border: 1px solid var(--cw-border);
-  border-radius: 8px;
+  border-radius: 14px;
   background: #ffffff;
 }
 
@@ -816,7 +701,7 @@ onActivated(loadReviewPage)
 .metric-item strong {
   margin-top: 10px;
   color: var(--cw-text-1);
-  font-size: 22px;
+  font-size: 19px;
 }
 
 .metric-item .accent {
@@ -828,6 +713,8 @@ onActivated(loadReviewPage)
 }
 
 .table-header {
+  flex-wrap: wrap;
+  gap: 12px;
   min-height: 76px;
   padding: 18px 24px;
   display: flex;
@@ -849,6 +736,7 @@ onActivated(loadReviewPage)
   font-size: 13px;
 }
 
+.table-tools .el-button + .el-button { margin-left: 0; }
 .table-tools {
   display: flex;
   align-items: center;
@@ -881,7 +769,7 @@ onActivated(loadReviewPage)
 }
 
 .status-icon {
-  color: #d9c3ad;
+  color: var(--cw-brand);
   font-size: 20px;
 }
 
@@ -934,7 +822,7 @@ onActivated(loadReviewPage)
 .preset-card.active {
   border-color: var(--cw-brand);
   background: var(--cw-brand-soft);
-  box-shadow: 0 8px 18px rgba(255, 161, 22, 0.1);
+  box-shadow: 0 8px 18px var(--cw-brand-soft);
 }
 
 .preset-card span,
@@ -1029,9 +917,7 @@ onActivated(loadReviewPage)
   width: 100%;
 }
 
-/* 原阈值 1120px：归一化时取「不小于它的最小档位」1280，
- * 保证折叠只会提前、不会延后（延后会在 1024–1180 露出被挤扁的统计卡）。 */
-@media (max-width: 1280px) {
+@media (max-width: 1024px) {
   .overview-panel {
     grid-template-columns: 1fr;
     gap: 28px;
@@ -1042,14 +928,6 @@ onActivated(loadReviewPage)
   }
 }
 
-@media (max-width: 1024px) {
-  /* 搜索框改为可收缩，避免 769–1024 区间与右侧按钮挤爆顶栏 */
-  .search-input {
-    width: 160px;
-    flex: 0 1 160px;
-    min-width: 96px;
-  }
-}
 
 /* 空间再紧时统计卡按最小宽度自动换行，而不是把标签压成竖排单字 */
 .metric-grid {
@@ -1057,28 +935,6 @@ onActivated(loadReviewPage)
 }
 
 @media (max-width: 768px) {
-  /* 主导航不再是"窄屏隐藏"，而是转成 .cw-offcanvas 抽屉（见响应式样式）。
-   * 搜索框在手机档仍收起，改由列表区筛选承担。 */
-  .navbar {
-    padding: 0 12px;
-    gap: 8px;
-  }
-
-  .navbar-left {
-    gap: 10px;
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
-  .navbar-right {
-    gap: 6px;
-    flex: 0 1 auto;
-  }
-
-  .search-input {
-    display: none;
-  }
-
   .review-shell {
     width: calc(100% - 28px);
     padding-top: 18px;
@@ -1096,10 +952,22 @@ onActivated(loadReviewPage)
     flex-direction: column;
   }
 
-  .metric-grid,
+  .metric-grid { grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); width: 100%; }
   .preset-grid,
   .manual-config-grid {
     grid-template-columns: 1fr;
   }
+}
+.overview-actions { flex-wrap: wrap; gap: 10px; }
+.overview-actions .el-button { margin-left: 0; }
+@media (max-width: 560px) {
+  .table-header { padding: 16px; }
+  .progress-card { padding: 14px; }
+  .metric-grid { gap: 5px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .metric-item { padding-inline: 2px; min-height: 60px; }
+  .metric-item strong { font-size: 16px; }
+  .table-tools { gap: 6px; }
+  .table-tools .el-tag { display: none; }
+  .overview-actions .el-button { padding: 0 11px; }
 }
 </style>

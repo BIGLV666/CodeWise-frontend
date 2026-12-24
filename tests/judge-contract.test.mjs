@@ -4,15 +4,23 @@ import vm from 'node:vm'
 import { test } from 'node:test'
 import ts from 'typescript'
 import { parse } from 'vue/compiler-sfc'
+import * as Vue from 'vue'
 import { ref, reactive, computed, watch, nextTick, effectScope } from 'vue'
+
+const receiptSource = readFileSync(new URL('../src/composables/useJudgeReceipt.ts', import.meta.url), 'utf8')
+const receiptModule = { exports: {}, require: () => Vue, setTimeout: () => 1, clearTimeout() {} }
+vm.runInNewContext(ts.transpileModule(receiptSource, {
+  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+}).outputText, receiptModule)
 
 const view = readFileSync(new URL('../src/views/QuestionDetailView.vue', import.meta.url), 'utf8')
 const source = parse(view).descriptor.scriptSetup.content.replace(/^import .*$/gm, '')
 const compiled = ts.transpileModule(source + `
  globalThis.testView = {
-   handleSubmit, handleDebug, setupJudgeSubscriptions, debugTestCases, debugging,
+   coachPanel, aiPanelVisible, openCoachSection,
+   receipt, review, clearResult, handleSubmit, handleDebug, setupJudgeSubscriptions, debugTestCases, debugging,
    judgeResult, parsedTestData, submitting, selectedTestCaseIndex,
-   setEditor(value) { editor = { getValue: () => value, getModel: () => null } },
+   setEditor(value) { editor = { getValue: () => value, getModel: () => null, layout() {} } },
  }
 `, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText
 
@@ -30,7 +38,7 @@ function fixture(t, from) {
     getQuestionById: async () => ({ code: 200, data: { title: 'Test', sampleInput: '1', sampleOutput: '2' } }),
   }
   const context = vm.createContext({
-    ref, computed, watch, nextTick,
+    useJudgeReceipt: receiptModule.exports.useJudgeReceipt, ref, computed, watch, nextTick,
     onMounted: (callback) => mounted.push(callback), onBeforeUnmount: () => {},
     useRoute: () => route, useRouter: () => ({}), useUserStore: () => store,
     // 断点与日志：这个夹具里一律按桌面档处理，日志走 no-op
@@ -68,7 +76,7 @@ function fixture(t, from) {
   return { state, listeners, destinations, requests, notices, api, store, route, mounted, scope }
 }
 
-for (const [from, scene] of [[undefined, 'NORMAL'], ['/review', 'REVIEW'], ['/plan', 'PLAN'], [['/review'], 'REVIEW'], ['/home', 'NORMAL']]) {
+for (const [from, scene] of [[undefined, 'NORMAL'], ['/report', 'NORMAL'], ['/review', 'REVIEW'], ['/plan', 'PLAN'], [['/review'], 'REVIEW'], ['/home', 'NORMAL']]) {
   test(`submission from ${JSON.stringify(from)} sends required ${scene}`, async (t) => {
     const { state, requests } = fixture(t, from)
     await state.handleSubmit()
@@ -169,40 +177,125 @@ test('other-user wrapper or record is ignored', async (t) => {
 
 test('ordinary result reads wrapped status and reports failure', async (t) => {
   const { state, listeners, notices } = fixture(t)
-  state.submitting.value = true
+  await state.handleSubmit()
   listeners.get('judge-result')({ userId: 2, result: { submissionId: 11, submitStatus: 'CE', error: '编译失败' } })
   assert.equal(state.judgeResult.value.submitStatus, 'CE')
   assert.equal(state.submitting.value, false)
   assert.equal(notices.at(-1).key, 'error')
 })
 
-test('ordinary legacy direct result works but malformed objects are rejected', (t) => {
-  const { state, listeners } = fixture(t)
-  listeners.get('judge-result')({ result: [] })
-  listeners.get('judge-result')({ result: {} })
-  assert.equal(state.judgeResult.value, null)
-  listeners.get('judge-result')({ submitStatus: 'AC' })
+test('通过后打开反例练习，保留判题结果且不会重复提交', async (t) => {
+  const { state, listeners, requests } = fixture(t)
+  await state.handleSubmit()
+  listeners.get('judge-result')({ submissionId: 11, submitStatus: 'AC' })
+  const sections = []
+  state.openCoachSection('practice')
+  state.coachPanel.value = { showSection: section => sections.push(section) }
+  await nextTick()
+  state.openCoachSection('ask')
+  await nextTick()
+  assert.deepEqual(sections, ['practice', 'ask'])
+  assert.equal(state.aiPanelVisible.value, true)
   assert.equal(state.judgeResult.value.submitStatus, 'AC')
+  assert.equal(state.review.value, undefined)
+  assert.equal(requests.length, 1)
 })
 
-test('ordinary structured output uses backend actual without requiring inputData', (t) => {
+test('ignores unsolicited, malformed, missing, cross-tab, and duplicate receipts', async (t) => {
   const { state, listeners } = fixture(t)
-  listeners.get('judge-result')({ result: { submitStatus: 'WA', expectedOutput: '2', actual: '3' } })
+  const push = listeners.get('judge-result')
+  push({ submissionId: 11, submitStatus: 'AC' })
+  assert.equal(state.judgeResult.value, null)
+  await state.handleSubmit()
+  for (const bad of [[], {}, {submitStatus: 'AC'}, {submissionId: 10, submitStatus: 'AC'},
+    {submissionId: 11, submitStatus: 'PENDING'}, {submissionId: 11, userId: 9, submitStatus: 'AC'},
+    {submissionId: 11, questionId: 4, submitStatus: 'WA'}]) push({result: bad})
+  assert.equal(state.submitting.value, true)
+  assert.equal(state.review.value, undefined)
+  push({ submissionId: '11', submitStatus: 'AC' })
+  push({ submissionId: 11, submitStatus: 'WA' })
+  assert.equal(state.judgeResult.value.submitStatus, 'AC')
+  assert.equal(state.review.value, undefined)
+})
+
+test('early result is bound to the exact submission and original editor snapshot', async (t) => {
+  const { state, listeners, api } = fixture(t)
+  api.submitCode = async () => ({code:200,data:'9007199254740993'})
+  const pending = state.handleSubmit()
+  state.setEditor('print(3)')
+  const push = listeners.get('judge-result')
+  push({result:{ submissionId: '9007199254740992', submitStatus: 'AC' }})
+  push({result:{ submissionId: '9007199254740993', submitStatus: 'WA', code:'truncated',
+    log: 'private', expectedOutput: '2', actual: '3' }})
+  assert.equal(state.review.value, undefined)
+  await pending
+  assert.equal(state.review.value.code, 'print(2)')
+  assert.equal(state.review.value.id, '9007199254740993')
+  assert.equal(state.review.value.status, 'WA')
+  assert.equal('log' in state.review.value, false)
   assert.equal(state.parsedTestData.value.expected, '2')
   assert.equal(state.parsedTestData.value.actual, '3')
-  listeners.get('judge-result')({ result: { submitStatus: 'WA', actual: '', userOutput: 'legacy' } })
+})
+
+test('ordinary output preserves empty actual, legacy fields and error fallback', async (t) => {
+  const { state, listeners, api } = fixture(t)
+  let id = 10
+  api.submitCode = async () => ({code:200, data: ++id})
+  const send = async fields => {
+    await state.handleSubmit()
+    listeners.get('judge-result')({ result: { submissionId:id, submitStatus:'WA', ...fields } })
+  }
+  await send({actual:'',userOutput:'legacy'})
   assert.equal(state.parsedTestData.value.actual, '')
-})
-
-test('ordinary output preserves legacy fields and error text fallback', (t) => {
-  const { state, listeners } = fixture(t)
-  listeners.get('judge-result')({ result: { submitStatus: 'WA', inputData: '1', userOutput: '3', expectedOutput: '2' } })
+  await send({inputData:'1', userOutput:'3', expectedOutput:'2'})
   assert.equal(state.parsedTestData.value.input, '1')
   assert.equal(state.parsedTestData.value.actual, '3')
-  listeners.get('judge-result')({ result: { submitStatus: 'WA', error: '输入: 1 输出: 3 预期: 2' } })
+  await send({error:'输入: 1 输出: 3 预期: 2'})
   assert.equal(state.parsedTestData.value.input, '1')
   assert.equal(state.parsedTestData.value.expected, '2')
   assert.equal(state.parsedTestData.value.actual, '3')
+})
+
+test('lookup requires finished record for same user, question and ID', async (t) => {
+  const { state, api } = fixture(t)
+  await state.handleSubmit()
+  const match = {submitRecordId:11, userId:2, questionId:7, judgeStatus:'success', submitStatus:'TLE'}
+  for (const bad of [{userId:3},{questionId:5},{submitRecordId:4},{judgeStatus:'judging'}]) {
+    api.getSubmission = async () => ({data:{...match,...bad}})
+    await state.receipt.check()
+    assert.equal(state.review.value, undefined)
+  }
+  api.getSubmission = async id => ({data:{...match,submitRecordId:id}})
+  await state.receipt.check()
+  assert.equal(state.review.value.status, 'TLE')
+  assert.equal(state.submitting.value, false)
+})
+
+test('stale readback cannot replace a WebSocket result or survive logout', async t => {
+  const { state, listeners, api, store } = fixture(t)
+  await state.handleSubmit()
+  api.getSubmission = async () => ({data:{submitRecordId:11,userId:2,questionId:7,judgeStatus:'success',submitStatus:'AC'}})
+  const reading = state.receipt.check()
+  listeners.get('judge-result')({result:{submissionId:11,submitStatus:'CE'}})
+  await reading
+  assert.equal(state.review.value.status, 'CE')
+  store.userDto.userId = 5
+  await nextTick()
+  assert.equal(state.review.value, undefined)
+  assert.equal(state.judgeResult.value, null)
+})
+
+test('discarded and unsafe numeric IDs cannot create a review', async t => {
+  const { state, api, listeners } = fixture(t)
+  const submitting = state.handleSubmit()
+  state.clearResult()
+  await submitting
+  listeners.get('judge-result')({result:{submissionId:11,submitStatus:'CE'}})
+  assert.equal(state.judgeResult.value,null)
+  api.submitCode = async () => ({code:200,data:Number.MAX_SAFE_INTEGER+1})
+  await state.handleSubmit()
+  assert.equal(state.review.value, undefined)
+  assert.equal(state.submitting.value,false)
 })
 
 test('subscriptions use store ID and rebind on identity change', async (t) => {

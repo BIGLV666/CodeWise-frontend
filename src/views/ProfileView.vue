@@ -1,37 +1,15 @@
 <template>
-  <div class="profile-view">
-    <header class="navbar">
-      <div class="navbar-left">
-        <MobileNavToggle :open="nav.open.value" label="打开主导航" @toggle="nav.toggle" />
-        <button class="logo" type="button" @click="goHome">
-          <BrandLogo :size="28" />
-        </button>
-        <nav class="nav-menu cw-offcanvas" :class="{ 'is-open': nav.open.value }" aria-label="主导航">
-          <div class="nav-drawer-head cw-only-phone">
-            <span>导航</span>
-            <button class="nav-drawer-close cw-tap" type="button" aria-label="收起导航" @click="nav.close">
-              <el-icon><Close /></el-icon>
-            </button>
-          </div>
-          <button class="nav-item" type="button" @click="goHome">题库</button>
-          <button class="nav-item" type="button">竞赛</button>
-          <button class="nav-item" type="button" @click="goDiscuss">讨论</button>
-          <button class="nav-item" type="button" @click="goReview">复习</button>
-          <LegalDrawerLinks />
-        </nav>
-      </div>
-      <div class="navbar-right">
-        <InboxButton />
-        <LegalHelpMenu class="cw-hide-phone" />
-        <el-button :icon="Refresh" circle size="small" :loading="loading" @click="loadProfile" />
-        <el-avatar :size="34" :src="avatarUrl">{{ avatarText }}</el-avatar>
-      </div>
-    </header>
+  <div class="profile-view cw-studio">
+    <AppNavBar active="profile">
+      <template #actions>
+        <el-button :icon="Refresh" circle size="small" aria-label="刷新个人资料" :loading="loading" @click="loadProfile" />
+      </template>
+    </AppNavBar>
 
     <main class="profile-shell">
       <aside class="profile-sidebar">
         <section class="profile-card">
-          <el-avatar shape="square" :size="92" :src="avatarUrl" class="profile-avatar">{{ avatarText }}</el-avatar>
+          <el-avatar shape="circle" :size="88" :src="avatarUrl" class="profile-avatar">{{ avatarText }}</el-avatar>
           <div class="profile-main">
             <h1>{{ displayName }}</h1>
             <p>@{{ userInfo.userName || localUserName }}</p>
@@ -460,11 +438,11 @@
     <!-- 平台声明弹窗 -->
     <LegalDocDialog v-model="legalDialogVisible" :doc="legalDialogDoc" />
 
-    <MobileNavBackdrop v-if="nav.open.value" @close="nav.close" />
   </div>
 </template>
 
 <script setup lang="ts">
+import AppNavBar from '@/components/layout/AppNavBar.vue'
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/User'
@@ -473,7 +451,6 @@ import {
   ArrowDown,
   CircleCheck,
   CircleClose,
-  Close,
   Cpu,
   Delete,
   Edit,
@@ -497,14 +474,8 @@ import { normalizeAvatarUrl } from '@/utils/avatar'
 import type UserDto from '@/types/UserDto'
 import type { FavoriteCollection } from '@/types/FavoriteProblem'
 import type { LegalDocKey } from '@/utils/legalDocs'
-import InboxButton from '@/components/notification/InboxButton.vue'
 import AiModelConfigDialog from '@/components/ai/AiModelConfigDialog.vue'
 import LegalDocDialog from '@/components/legal/LegalDocDialog.vue'
-import LegalDrawerLinks from '@/components/legal/LegalDrawerLinks.vue'
-import LegalHelpMenu from '@/components/legal/LegalHelpMenu.vue'
-import MobileNavToggle from '@/components/layout/MobileNavToggle.vue'
-import MobileNavBackdrop from '@/components/layout/MobileNavBackdrop.vue'
-import { useMobileNav } from '@/composables/useMobileNav'
 import { navigateTopLevel } from '@/utils/navigation'
 import { logWarn } from '@/utils/logger'
 
@@ -521,7 +492,6 @@ interface SubmitRecord {
 const router = useRouter()
 const route = useRoute()
 // 手机档主导航转成抽屉
-const nav = useMobileNav()
 const userStore = useUserStore()
 const loading = ref(false)
 const profileSection = ref<'overview' | 'content' | 'ai'>('overview')
@@ -1108,7 +1078,6 @@ const selectProfileSection = async (section: 'overview' | 'content' | 'ai') => {
   if (section === 'ai' && aiConfigs.value.length === 0) await loadAiConfigs()
 }
 const goReview = () => navigateTopLevel(router, '/review')
-const goDiscuss = () => navigateTopLevel(router, '/discuss')
 const goFavorites = () => navigateTopLevel(router, '/favorites')
 const handleProfileCommand = (command: string) => {
   if (command === 'avatar') {
@@ -1157,76 +1126,9 @@ onMounted(async () => {
 <style scoped>
 .profile-view {
   min-height: 100vh; min-height: 100dvh;
-  min-height: 100dvh;
   background: var(--cw-bg-page);
   color: var(--cw-text-1);
   font-family: var(--cw-font-sans);
-}
-
-.navbar {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  height: 58px;
-  padding: 0 28px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  background: rgba(255, 255, 255, 0.96);
-  border-bottom: 1px solid var(--cw-border);
-}
-
-.navbar-left,
-.navbar-right,
-.nav-menu {
-  display: flex;
-  align-items: center;
-}
-
-.navbar-left {
-  gap: 32px;
-}
-
-.navbar-right {
-  gap: 12px;
-}
-
-.logo,
-.nav-item {
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-}
-
-.logo {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--cw-text-1);
-  font-size: 18px;
-  font-weight: 700;
-}
-
-.logo-icon,
-.nav-item.active,
-.nav-item:hover {
-  color: var(--cw-brand);
-}
-
-.nav-menu {
-  gap: 4px;
-}
-
-.nav-item {
-  padding: 7px 15px;
-  border-radius: 6px;
-  color: var(--cw-text-2);
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.nav-item:hover {
-  background: var(--cw-brand-soft);
 }
 
 .profile-shell {
@@ -1234,7 +1136,7 @@ onMounted(async () => {
   margin: 0 auto;
   padding: 34px 0 48px;
   display: grid;
-  grid-template-columns: 340px minmax(0, 1fr);
+  grid-template-columns: minmax(290px, 28%) minmax(0, 1fr);
   gap: 24px;
 }
 
@@ -1253,12 +1155,13 @@ onMounted(async () => {
 .ai-settings-card {
   background: #ffffff;
   border: 1px solid var(--cw-border);
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.04);
+  border-radius: 22px;
+  box-shadow: var(--cw-shadow-card);
 }
 
 .profile-card {
-  padding: 24px;
+  padding: 28px;
+  background: linear-gradient(170deg, var(--cw-brand-soft), white 54%);
 }
 
 .profile-avatar {
@@ -1268,7 +1171,9 @@ onMounted(async () => {
 .profile-main h1 {
   margin: 0;
   color: var(--cw-text-1);
-  font-size: 22px;
+  font-size: 28px;
+  letter-spacing: -.035em;
+  overflow-wrap: anywhere;
 }
 
 .profile-main p,
@@ -1362,7 +1267,7 @@ onMounted(async () => {
 
 .stats-grid {
   display: grid;
-  grid-template-columns: 250px minmax(0, 1fr);
+  grid-template-columns: minmax(196px, 30%) minmax(0, 1fr);
   gap: 18px;
 }
 
@@ -1438,7 +1343,7 @@ onMounted(async () => {
 .rank-panel div {
   padding: 16px;
   border: 1px solid var(--cw-bg-subtle);
-  border-radius: 8px;
+  border-radius: 14px;
   background: var(--cw-bg-page);
 }
 
@@ -1652,7 +1557,7 @@ onMounted(async () => {
 .achievement-badge {
   padding: 16px;
   border: 1px solid var(--cw-bg-subtle);
-  border-radius: 8px;
+  border-radius: 14px;
   background: var(--cw-bg-page);
 }
 
@@ -1788,21 +1693,6 @@ onMounted(async () => {
 }
 
 @media (max-width: 768px) {
-  /* 主导航转成 .cw-offcanvas 抽屉；顶部留白与右侧簇按手机收窄 */
-  .navbar {
-    padding: 0 12px;
-    gap: 8px;
-  }
-
-  .navbar-left {
-    gap: 10px;
-    min-width: 0;
-  }
-
-  .navbar-right {
-    gap: 6px;
-  }
-
   .profile-shell {
     width: calc(100% - 28px);
     padding-top: 18px;
@@ -1834,6 +1724,21 @@ onMounted(async () => {
   padding: 12px;
   background: var(--cw-bg-page);
   border-radius: 6px;
+}
+.rank-panel div { display: flex; flex-direction: column; justify-content: center; border: none; }
+.rank-panel strong { letter-spacing: -.03em; font-size: clamp(22px, 2vw, 32px); overflow-wrap: anywhere; }
+.profile-content, .profile-sidebar, .stat-panel { min-width: 0; }
+.side-link { border-left: 0; border-radius: 10px; }
+@media (max-width: 1024px) {
+  .profile-sidebar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .rank-panel { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+}
+@media (max-width: 560px) {
+  .profile-sidebar { grid-template-columns: 1fr; }
+  .profile-sidebar .side-card { padding: 16px; }
+  .side-link { width: auto; margin-right: 4px; padding-inline: 10px; }
+  .rank-panel { padding: 12px; }
+  .rank-panel div { padding: 12px 6px; text-align: center; }
 }
 </style>
 

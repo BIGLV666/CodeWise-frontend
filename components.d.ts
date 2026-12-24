@@ -15,6 +15,9 @@ declare module 'vue' {
     AiModelConfigDialog: typeof import('./src/components/ai/AiModelConfigDialog.vue')['default']
     AppNavBar: typeof import('./src/components/layout/AppNavBar.vue')['default']
     BrandLogo: typeof import('./src/components/brand/BrandLogo.vue')['default']
+    ChaoxingCoach: typeof import('./src/components/ChaoxingCoach.vue')['default']
+    CoachDrawer: typeof import('./src/components/CoachDrawer.vue')['default']
+    CounterexampleLab: typeof import('./src/components/CounterexampleLab.vue')['default']
     ElAlert: typeof import('element-plus/es')['ElAlert']
     ElAvatar: typeof import('element-plus/es')['ElAvatar']
     ElBadge: typeof import('element-plus/es')['ElBadge']
@@ -85,6 +88,7 @@ declare module 'vue' {
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
     SolutionDetail: typeof import('./src/components/admin/SolutionDetail.vue')['default']
+    StudyCoachCard: typeof import('./src/components/question-detail/StudyCoachCard.vue')['default']
   }
   export interface GlobalDirectives {
     vLoading: typeof import('element-plus/es')['ElLoadingDirective']

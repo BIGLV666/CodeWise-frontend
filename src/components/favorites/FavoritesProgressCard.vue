@@ -19,7 +19,7 @@
     </div>
 
     <div class="practice-actions">
-      <el-button class="start-button" type="info" :icon="VideoPlay" @click="$emit('start-practice')">
+      <el-button class="start-button" type="primary" :icon="VideoPlay" @click="$emit('start-practice')">
         开始练习
       </el-button>
     </div>
@@ -31,7 +31,7 @@
       <small>{{ solvedCount }} / {{ totalCount }}</small>
     </div>
     <div class="progress-body">
-      <el-progress type="circle" :percentage="progressPercent" :width="132" :stroke-width="10" color="#67c23a">
+      <el-progress type="circle" :percentage="progressPercent" :width="132" :stroke-width="10" color="var(--cw-brand)">
         <template #default>
           <div class="progress-number">{{ solvedCount }}</div>
           <div class="progress-total">/ {{ totalCount }}</div>
@@ -85,7 +85,8 @@ defineEmits<{
 
 <style scoped>
 .progress-card {
-  border-radius: 8px;
+  border-radius: 22px;
+  box-shadow: var(--cw-shadow-card);
   border-color: var(--cw-border);
 }
 
@@ -99,7 +100,7 @@ defineEmits<{
 .favorite-mark {
   width: 56px;
   height: 56px;
-  border-radius: 8px;
+  border-radius: 17px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -110,6 +111,8 @@ defineEmits<{
 }
 
 .collection-header h1 {
+  overflow-wrap: anywhere;
+  letter-spacing: -.04em;
   margin: 0;
   font-size: 28px;
   line-height: 36px;
@@ -138,11 +141,7 @@ defineEmits<{
   margin-top: 24px;
 }
 
-.start-button {
-  background: var(--cw-text-1);
-  border-color: var(--cw-text-1);
-  font-weight: 600;
-}
+.start-button { height: 40px; padding: 0 22px; }
 
 .progress-title {
   justify-content: space-between;
@@ -160,7 +159,7 @@ defineEmits<{
 .progress-body {
   display: flex;
   align-items: center;
-  gap: 28px;
+  gap: 16px;
 }
 
 .progress-number {
@@ -208,10 +207,7 @@ defineEmits<{
 }
 
 @media (max-width: 768px) {
-  .collection-header,
-  .progress-body {
-    align-items: stretch;
-    flex-direction: column;
-  }
+  .collection-header, .progress-body { flex-wrap: wrap; }
+  .difficulty-stats { min-width: 120px; }
 }
 </style>

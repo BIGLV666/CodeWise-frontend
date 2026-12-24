@@ -1,6 +1,6 @@
 <template>
-  <div class="plan-view">
-    <AppNavBar active="home">
+  <div class="plan-view cw-studio">
+    <AppNavBar active="plan">
       <template #actions>
         <MobileNavToggle purpose="sidebar" :open="nav.open.value" :icon="Calendar" label="打开计划侧栏" @toggle="nav.toggle" />
       </template>
@@ -66,16 +66,20 @@
 
       <!-- 右侧：顶部一个月日历 -->
       <main class="plan-content">
+        <div class="plan-heading">
+          <h1>学习计划</h1>
+          <button class="cw-only-phone day-summary" @click="nav.toggle">{{ selectedDate }} · {{ dayPlans.length }} 项 ›</button>
+        </div>
         <section class="calendar-card">
           <header class="calendar-header">
             <div class="calendar-title">
-              <el-button :icon="ArrowLeft" text @click="changeMonth(-1)" />
+              <el-button aria-label="上个月" :icon="ArrowLeft" text @click="changeMonth(-1)" />
               <span class="title-text">{{ viewYear }} 年 {{ viewMonth + 1 }} 月</span>
-              <el-button :icon="ArrowRight" text @click="changeMonth(1)" />
+              <el-button aria-label="下个月" :icon="ArrowRight" text @click="changeMonth(1)" />
             </div>
             <div class="calendar-tools">
               <el-button size="small" @click="goToday">今天</el-button>
-              <el-button :icon="Refresh" size="small" @click="loadCalendar" />
+              <el-button aria-label="刷新日历" :icon="Refresh" size="small" @click="loadCalendar" />
             </div>
           </header>
 
@@ -84,7 +88,9 @@
             <div
               v-for="cell in renderCells"
               :key="cell.key"
-              class="day-cell"
+              class="day-cell" tabindex="0" role="button"
+              :aria-label="cell.key" :aria-pressed="cell.key === selectedDate"
+              @keydown.enter="selectDate(cell.key)" @keydown.space.prevent="selectDate(cell.key)"
               :class="{
                 'other-month': !cell.inMonth,
                 today: cell.isToday,
@@ -711,12 +717,18 @@ onMounted(() => {
   padding: 24px;
 }
 
+.plan-heading { max-width: 1040px; margin: 0 auto 18px; display: flex; justify-content: space-between; align-items: center; }
+.plan-heading h1 { font-size: clamp(26px, 3vw, 36px); letter-spacing: -.045em; line-height: 1.2; margin: 0; }
+.day-summary { border: 0; color: var(--cw-brand); background: none; font: inherit; cursor: pointer; padding: 8px 0; }
 .calendar-card {
+  box-sizing: border-box;
   background: #ffffff;
   border: 1px solid var(--cw-border);
-  border-radius: 12px;
+  border-radius: 22px;
   padding: 20px 24px;
-  max-width: 900px;
+  max-width: 1040px;
+  margin: 0 auto;
+  box-shadow: var(--cw-shadow-card);
 }
 
 .calendar-header {
@@ -761,8 +773,9 @@ onMounted(() => {
 
 .day-cell {
   position: relative;
-  min-height: 88px;
-  border: 1px solid #eef1f5;
+  min-height: clamp(60px, 9vh, 102px);
+  box-sizing: border-box;
+  border: 1px solid var(--cw-border);
   border-radius: 8px;
   padding: 8px 10px;
   cursor: pointer;
@@ -788,7 +801,7 @@ onMounted(() => {
 
 .day-cell.selected {
   border-color: var(--cw-brand);
-  box-shadow: 0 0 0 2px rgba(255, 161, 22, 0.25);
+  box-shadow: 0 0 0 2px var(--cw-brand-border);
 }
 
 .day-number {
@@ -865,5 +878,13 @@ onMounted(() => {
     min-height: 64px;
     padding: 6px;
   }
+}
+.calendar-header, .calendar-legend { flex-wrap: wrap; gap: 8px; }
+@media (max-width: 560px) {
+  .calendar-header { justify-content: center; }
+  .calendar-grid { grid-template-columns: repeat(7, minmax(0,1fr)); gap: 4px; }
+  .day-cell { padding: 4px 0; align-items: center; }
+  .day-count { font-size: 10px; }
+  .day-check { align-self: center; }
 }
 </style>

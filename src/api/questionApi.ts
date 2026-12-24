@@ -1,3 +1,4 @@
+import type { SubmissionRecord } from '@/types/QuestionDetail'
 import request, { type ApiResult } from "./request";
 export interface JudgeRequest {
   code: string
@@ -91,13 +92,18 @@ const questionApi={
     getTotal(){
         return request.get('/question/total')
     },
-    getQuestionById(questionId:number){
-        return request.get('/question/getquestionbyid',{params:{questionId}})
+    getQuestionById(questionId:number | string, silent = false){
+        return request.get('/question/getquestionbyid',{params:{questionId}, silent})
     },
     submitCode(data: JudgeRequest) {
-        return request.post<number, ApiResult<number>>('/question/judge', data)
+        return request.post<number | string, ApiResult<number | string>>('/question/judge', data)
       },
-       getSubmitRecord(questionId:number){
+    getSubmission(submitRecordId: string) {
+      return request.get<SubmissionRecord, ApiResult<SubmissionRecord>>('/question/getsubmitrecordbyid', {
+        params: { submitRecordId }, silent: true,
+      })
+    },
+    getSubmitRecord(questionId:number){
       return request.get('/question/getsubmitrecordsbyquestionid',{params:{questionId}})
     },
     getUserSubmitRecords(params: { pageSize: number; lastId?: string | number | null }) {

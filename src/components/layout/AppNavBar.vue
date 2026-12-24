@@ -1,5 +1,5 @@
 <template>
-  <header class="app-navbar">
+  <header class="app-navbar" :class="{ searchable: showSearch }">
     <div class="navbar-left">
       <MobileNavToggle
         :open="nav.open.value"
@@ -8,7 +8,7 @@
         @toggle="nav.toggle"
       />
       <button class="logo" type="button" aria-label="回到题库" @click="goHome">
-        <BrandLogo :size="28" />
+        <BrandLogo :size="26" />
       </button>
       <nav
         :id="NAV_MENU_ID"
@@ -28,7 +28,8 @@
           type="button"
           class="nav-item"
           :class="{ active: active === item.key }"
-          @click="item.go()"
+          :aria-current="active === item.key ? 'page' : undefined"
+          @click="nav.close(); item.go()"
         >
           {{ item.label }}
         </button>
@@ -41,7 +42,8 @@
         v-if="showSearch"
         :model-value="search"
         class="search-input"
-        placeholder="搜索题目..."
+        :placeholder="searchPlaceholder || '搜索题目...'"
+        :aria-label="searchPlaceholder || '搜索题目'"
         size="small"
         :prefix-icon="Search"
         clearable
@@ -71,7 +73,7 @@
 /**
  * 全站统一的顶部导航栏。
  *
- * 结构固定：品牌 logo + 五个导航项（题库/竞赛/讨论/复习/Agent）+ 右侧簇
+ * 结构固定：品牌 logo + 主导航 + 右侧簇
  * （可选搜索框、页面自定义动作 slot、收件箱、管理员入口、头像个人主页入口）。
  * 页面通过 `active` 声明当前高亮的导航项；`showSearch` + `v-model:search`
  * 控制搜索框（题库/收藏类页面使用）；页面特有的控件（如收件箱页的刷新）
@@ -96,10 +98,11 @@ import { normalizeAvatarUrl } from '@/utils/avatar'
 import { useUserStore } from '@/stores/User'
 
 const props = defineProps<{
-  /** 当前高亮的导航项：home | contest | discuss | review | agent | inbox */
+  /** 当前高亮的导航项：home | plan | favorites | notes | discuss | report | review | coach | agent | inbox */
   active?: string
   /** 是否显示搜索框（题库/收藏类页面使用）。 */
   showSearch?: boolean
+  searchPlaceholder?: string
   /** 搜索关键字（配合 v-model:search 使用）。 */
   search?: string
 }>()
@@ -114,9 +117,13 @@ const NAV_MENU_ID = 'app-nav-menu'
 
 const NAV_ITEMS = [
   { key: 'home', label: '题库', go: () => goHome() },
-  { key: 'contest', label: '竞赛', go: () => {} },
+  { key: 'plan', label: '计划', go: () => navigate('plan') },
+  { key: 'favorites', label: '收藏', go: () => navigate('favorites') },
+  { key: 'notes', label: '笔记', go: () => navigate('notes') },
   { key: 'discuss', label: '讨论', go: () => navigate('discuss') },
+  { key: 'report', label: '学习报告', go: () => navigate('report') },
   { key: 'review', label: '复习', go: () => navigate('review') },
+  { key: 'coach', label: '学习教练', go: () => navigate('coach') },
   { key: 'agent', label: 'Agent', go: () => navigate('agent') },
 ] as const
 
@@ -140,14 +147,18 @@ function onSearchInput(value: string) {
 
 <style scoped>
 .app-navbar {
-  height: 58px;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  box-sizing: border-box;
+  height: var(--cw-navbar-height);
   padding: 0 28px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   flex-shrink: 0;
-  background: rgba(255, 255, 255, 0.96);
+  background: rgba(255, 255, 255, 0.94);
   border-bottom: 1px solid var(--cw-border);
 }
 
@@ -159,12 +170,12 @@ function onSearchInput(value: string) {
 }
 
 .navbar-left {
-  gap: 32px;
+  gap: clamp(16px, 2vw, 32px);
   min-width: 0;
 }
 
 .navbar-right {
-  gap: 14px;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -179,7 +190,7 @@ function onSearchInput(value: string) {
 }
 
 .nav-menu {
-  gap: 4px;
+  gap: 2px;
 }
 
 .nav-menu button {
@@ -189,12 +200,13 @@ function onSearchInput(value: string) {
 }
 
 .nav-item {
-  padding: 7px 15px;
+  padding: 8px clamp(7px, .8vw, 13px);
+  white-space: nowrap;
   color: var(--cw-text-2);
   font-size: 14px;
   font-weight: 500;
-  border-radius: 6px;
-  transition: all 0.2s;
+  border-radius: 20px;
+  transition: color .18s, background-color .18s;
 }
 
 .nav-item:hover,
@@ -213,6 +225,8 @@ function onSearchInput(value: string) {
 .search-input :deep(.el-input__wrapper) {
   border-radius: 20px;
   background: var(--cw-bg-page);
+  min-height: 32px;
+  padding: 0 12px;
 }
 
 .avatar-entry {
@@ -240,8 +254,11 @@ function onSearchInput(value: string) {
   }
 
   .nav-item {
-    padding: 7px 11px;
+    padding: 7px 5px;
+    font-size: 13px;
   }
+
+  .logo :deep(.brand-logo > span) { display: none; }
 
   .search-input {
     width: 150px;
@@ -250,10 +267,15 @@ function onSearchInput(value: string) {
 }
 
 @media (max-width: 768px) {
+  /* 打开抽屉时让菜单与遮罩在同一层级比较 z-index。 */
+  .app-navbar:has(.nav-menu.is-open) { position: static; z-index: auto; }
+
   .app-navbar {
     padding: 0 12px;
     gap: 8px;
   }
+
+  .app-navbar:not(.searchable) .logo :deep(.brand-logo > span) { display: inline; }
 
   .navbar-left {
     gap: 10px;
@@ -268,8 +290,13 @@ function onSearchInput(value: string) {
 
   .search-input {
     width: auto;
-    flex: 1 1 56px;
+    flex: 1 1 150px;
     min-width: 0;
   }
+}
+@media (max-width: 560px) {
+  .logo :deep(.brand-logo > span) { display: none; }
+  .navbar-right { gap: 4px; }
+  .navbar-left { gap: 4px; }
 }
 </style>

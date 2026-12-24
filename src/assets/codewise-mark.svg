@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" stroke="#171719" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+  <title>CodeWise</title>
+  <style>
+    @media (prefers-color-scheme: dark) {
+      svg { stroke: #f5f5f7 }
+      .slash { stroke: #65a8ef }
+    }
+  </style>
+  <path d="m9 9-7 7 7 7m14-14 7 7-7 7"/>
+  <path class="slash" d="m19 6-6 20" stroke="#0669d7"/>
+</svg>

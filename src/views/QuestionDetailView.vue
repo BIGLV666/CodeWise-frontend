@@ -1,5 +1,5 @@
 <template>
-  <div class="question-detail">
+  <div class="question-detail cw-studio">
     <!-- ====== 顶部导航 ====== -->
     <QuestionTopBar
       :title="questionData?.title"
@@ -81,7 +81,7 @@
       <div class="right-panel">
         <!-- 编辑器工具栏 -->
         <div v-show="showEditorPane" class="editor-toolbar">
-          <el-select v-model="selectedLanguage" placeholder="选择语言" size="small" style="width:140px;" @change="onLanguageChange" link type="primary">
+          <el-select v-model="selectedLanguage" placeholder="选择语言" size="small" style="width:110px;" @change="onLanguageChange">
             <el-option label="C++" value="cpp" :disabled="isFunctionQuestion" />
             <el-option label="C" value="c" :disabled="isFunctionQuestion" />
             <el-option label="Java" value="java" />
@@ -92,24 +92,19 @@
             <el-option label="JavaScript" value="javascript" :disabled="isFunctionQuestion" />
           </el-select>
           <el-tag v-if="isFunctionQuestion" size="small" type="warning" effect="dark">核心函数 · Java</el-tag>
-          <el-button size="small" @click="handleSubmit()" :loading="submitting">
-            🚀 提交
-          </el-button>
-          <el-tooltip content="AI 助手" placement="bottom">
-            <el-badge :is-dot="aiHasUpdate" class="ai-entry-badge">
-              <el-button
-                :icon="MagicStick"
-                circle
-                size="small"
-                class="ai-entry-button"
-                :class="{ active: aiPanelVisible, flashing: aiFlashing }"
-                aria-label="打开 AI 助手"
-                @click="toggleAiPanel"
-              />
-            </el-badge>
-          </el-tooltip>
-          <el-button size="small" @click="handleDebug">▶️ 调试</el-button>
-          <el-button size="small" @click="handleFormat">📐 格式化</el-button>
+          <el-button type="primary" round @click="handleSubmit()" :loading="submitting">提交</el-button>
+          <el-button round :icon="VideoPlay" @click="handleDebug">调试</el-button>
+          <el-badge :is-dot="aiHasUpdate" class="ai-entry-badge">
+            <el-button
+              :icon="MagicStick"
+              round
+              class="ai-entry-button"
+              :class="{ active: aiPanelVisible, flashing: aiFlashing }"
+              :aria-expanded="aiPanelVisible"
+              @click="toggleAiPanel"
+            >{{ useChaoxingCoach ? '学习教练' : 'AI 助手' }}</el-button>
+          </el-badge>
+          <el-button text round :icon="Brush" @click="handleFormat">格式化</el-button>
           <span class="editor-status" :class="{ 'is-typing': isTyping }">
             {{ editorStatus }}
           </span>
@@ -130,12 +125,17 @@
           </div>
           <QuestionResultContent
             :judge-result="judgeResult"
+            :can-review="!!review"
+            :delayed="delayed"
+            :checking="checking"
+            @refresh-result="receipt.check()"
             :judge-result-class="judgeResultClass"
             :status-text="statusText"
-            :judge-progress="judgeProgress"
             :parsed-test-data="parsedTestData"
             :all-test-cases="allTestCases"
             :selected-test-case="selectedTestCase"
+            @open-coach="openCoachSection('ask')"
+            @open-practice="openCoachSection('practice')"
             @clear-result="clearResult"
             @copy-text="copyText"
             @clear-selected-testcase="clearSelectedTestCase"
@@ -144,7 +144,10 @@
       </div>
 
       <div v-show="aiPanelVisible" class="ai-panel-shell">
-        <AiAssistantPanel
+        <ChaoxingCoach v-if="useChaoxingCoach && coachOpened" ref="coachPanel"
+          :topic="String(getCurrentQuestionId() || '')"
+          :key="review?.id ?? 'practice'" :review="review" :get-prompt="getPracticePrompt" @close="closeAiPanel" />
+        <AiAssistantPanel v-else-if="!useChaoxingCoach"
           :visible="aiPanelVisible"
           :question-id="questionData?.questionId || getCurrentQuestionId() || ''"
           :get-current-code="getCurrentEditorCode"
@@ -184,7 +187,7 @@
     </el-dialog>
 
     <RealtimeAdviceWidget
-      v-if="questionData?.questionId || getCurrentQuestionId()"
+      v-if="!useChaoxingCoach && (questionData?.questionId || getCurrentQuestionId())"
       :question-id="questionData?.questionId || getCurrentQuestionId() || ''"
     />
 
@@ -194,7 +197,9 @@
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { MagicStick } from '@element-plus/icons-vue'
+import ChaoxingCoach from '@/components/ChaoxingCoach.vue'
+import { useChaoxingCoach } from '@/utils/studyCoach'
+import { MagicStick, VideoPlay, Brush } from '@element-plus/icons-vue'
 import * as monaco from 'monaco-editor/esm/vs/editor/editor.api.js'
 import EditorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker'
 import 'monaco-editor/esm/vs/basic-languages/cpp/cpp.contribution.js'
@@ -205,6 +210,7 @@ import 'monaco-editor/esm/vs/basic-languages/javascript/javascript.contribution.
 import 'monaco-editor/esm/vs/basic-languages/python/python.contribution.js'
 import { marked } from 'marked'
 import websocketService from '@/utils/WebSocket'
+import { useJudgeReceipt } from '@/composables/useJudgeReceipt'
 import aiApi, { type RealtimeAnalysisChange } from '@/api/aiApi'
 import { errorText, isLocalFailure } from '@/api/request'
 import questionApi from '@/api/questionApi'
@@ -252,8 +258,9 @@ const loading = ref(false)
 const isTyping = ref(false)
 const editorStatus = ref('就绪')
 const submitting = ref(false)
-const judgeProgress = ref(0)
 const resultHeight = ref(260)
+const coachOpened = ref(false)
+const coachPanel = ref<InstanceType<typeof ChaoxingCoach> | null>(null)
 const aiPanelVisible = ref(false)
 const aiHasUpdate = ref(false)
 const aiFlashing = ref(false)
@@ -364,6 +371,11 @@ const handleSubmit = async () => {
   const questionId = route.query.questionId
   if (!questionId) { ElMessage.error('缺少题目 ID'); return }
 
+  const attempt = {
+    questionId: String(questionId), userId: getCurrentUserId(), title: questionData.value?.title || '编程题',
+    language: selectedLanguage.value, code,
+  }
+  receipt.start(attempt)
   submitting.value = true
   // 手机档提交后直接切到结果页签，否则用户看不到判题进度
   if (isPhone.value) setMobilePane('result')
@@ -372,10 +384,7 @@ const handleSubmit = async () => {
     language: selectedLanguage.value,
     code: code,
     submitStatus: 'PENDING',
-    timeUsed: 0,
-    memoryUsed: 0
   }
-  judgeProgress.value = 0
 
   try {
     const response = await questionApi.submitCode({
@@ -385,17 +394,16 @@ const handleSubmit = async () => {
       questionTitle: questionData.value?.title || '',
       submitScene: getSubmitScene(),
     })
-    if (response.code === 200) {
-      hasSubmittedQuestion.value = true
-      ElMessage.success('代码已提交，等待判题...')
-      const interval = setInterval(() => {
-        if (judgeProgress.value < 90) { judgeProgress.value += 10 } else { clearInterval(interval) }
-      }, 300)
-    }
+    if (!receipt.owns(attempt)) return
+    if (response.code !== 200) throw new Error('提交未成功')
+    hasSubmittedQuestion.value = true
+    receipt.bind(attempt, response.data)
+    if (submitting.value) ElMessage.success('代码已提交，等待判题…')
   } catch (error) {
+    if (!receipt.owns(attempt)) return
     logWarn('提交失败:', error)
-    submitting.value = false
-    judgeResult.value = null
+    clearResult()
+    ElMessage.warning('未能确认本次提交，请先查看提交记录。')
   }
 }
 
@@ -736,8 +744,10 @@ const initEditor = () => {
     language: languageMap[selectedLanguage.value] || 'cpp',
     theme: 'vs',
     automaticLayout: true,
-    fontSize: 14,
-    fontFamily: 'JetBrains Mono, Fira Code, monospace',
+    fontSize: 15,
+    lineHeight: 24,
+    padding: { top: 14, bottom: 12 },
+    fontFamily: 'SFMono-Regular, Cascadia Code, Consolas, monospace',
     lineNumbers: 'on',
     minimap: { enabled: false },
     detectIndentation: false,
@@ -747,7 +757,7 @@ const initEditor = () => {
   })
 
   editor.onDidChangeModelContent((event) => {
-    collectRealtimeChanges(event)
+    if (!useChaoxingCoach) collectRealtimeChanges(event)
     isTyping.value = true
     editorStatus.value = '编辑中...'
     clearTimeout(formatTimeout)
@@ -763,7 +773,7 @@ const initEditor = () => {
   })
 
   editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => { handleSubmit() })
-  void initializeRealtimeAnalysis()
+  if (!useChaoxingCoach) void initializeRealtimeAnalysis()
   editorStatus.value = '就绪'
 }
 
@@ -866,6 +876,18 @@ const parsedTestData = computed<ParsedTestData>(() => {
 // ====== 调试相关 ======
 const hasUserModified = ref(false)  // ✅ 新增：标记用户是否手动修改过用例
 // ====== WebSocket ======
+const receipt = useJudgeReceipt(
+  async id => (await questionApi.getSubmission(id)).data,
+  a => a.userId === getCurrentUserId() && a.questionId === String(getCurrentQuestionId()),
+  result => {
+    judgeResult.value = result
+    submitting.value = false
+    submissionsLoaded.value = false
+    if (result.submitStatus !== 'AC') ElMessage.error(statusMap[result.submitStatus]?.text || result.submitStatus)
+  },
+)
+const { review, delayed, checking } = receipt
+
 let stopJudgeListener: (() => void) | undefined
 let stopDebugJudgeListener: (() => void) | undefined
 
@@ -880,20 +902,7 @@ const setupJudgeSubscriptions = () => {
   websocketService.subscribe('judge-result', `/queue/judge-result-${userId}`)
   websocketService.subscribe('debug-judge-result', `/queue/debug-judge-result-${userId}`)
 
-  stopJudgeListener = websocketService.on('judge-result', (data: any) => {
-    logDebug('📩 收到判题结果:', data)
-    if (data?.userId != null && String(data.userId) !== userId) return
-    const result = data?.result ?? data
-    if (!result || typeof result !== 'object' || Array.isArray(result)
-      || typeof result.submitStatus !== 'string' || !result.submitStatus) return
-    judgeResult.value = result
-    judgeProgress.value = 100
-    const status = result.submitStatus
-    if (status && status !== 'AC' && status !== 'PENDING') {
-      ElMessage.error(`❌ ${statusMap[status]?.text || status}`)
-    }
-    submitting.value = false
-  })
+  stopJudgeListener = websocketService.on('judge-result', receipt.receive)
   enforceTwoSpaceIndentation()
 
   stopDebugJudgeListener = websocketService.on('debug-judge-result', (message: any) => {
@@ -933,13 +942,32 @@ const setupJudgeSubscriptions = () => {
 
 const getCurrentEditorCode = () => editor?.getValue() || ''
 
+// 只取学生选中的片段。由学生确认是否发送。
+const getPracticePrompt = () => {
+  const selection = editor?.getSelection()
+  const snippet = selection && !selection.isEmpty() ? editor?.getModel()?.getValueInRange(selection) : ''
+  return [
+    '我正在用 ' + selectedLanguage.value + ' 练习《' + (questionData.value?.title || '编程题') + '》。',
+    '请先提一个问题帮我定位错误，等我回答。答错只给提示，答对再给一道变式题。',
+    '我的预期：',
+    '实际结果：',
+    snippet || '相关代码（选中代码后可重新生成）：',
+  ].join('\n')
+}
+
 const toggleAiPanel = () => {
+  coachOpened.value = true
   aiPanelVisible.value = !aiPanelVisible.value
   if (aiPanelVisible.value) aiHasUpdate.value = false
   nextTick(() => {
     calculateWidths()
     editor?.layout()
   })
+}
+
+const openCoachSection = (section: 'ask' | 'practice') => {
+  if (!aiPanelVisible.value) toggleAiPanel()
+  nextTick(() => coachPanel.value?.showSection(section))
 }
 
 const closeAiPanel = () => {
@@ -982,9 +1010,10 @@ const handleRun = () => {
 }
 
 const clearResult = () => {
+  receipt.reset()
+  submitting.value = false
   judgeResult.value = null
   allTestCases.value = []
-  judgeProgress.value = 0
 }
 
 const goBack = () => {
@@ -999,7 +1028,7 @@ const goBack = () => {
   }
   navigateBack(
     router,
-    from === '/review' || from === '/profile' || from === '/inbox' ? from : '/home',
+    from === '/review' || from === '/report' || from === '/profile' || from === '/inbox' ? from : '/home',
   )
 }
 
@@ -1427,7 +1456,12 @@ const handleWindowResize = () => {
   })
 }
 
-watch(() => userStore.userDto?.userId, setupJudgeSubscriptions)
+watch([() => userStore.userDto?.userId, getCurrentQuestionId], () => {
+  clearResult()
+  coachOpened.value = false
+  closeAiPanel()
+  setupJudgeSubscriptions()
+})
 
 onMounted(async () => {
   setupJudgeSubscriptions()
@@ -1437,6 +1471,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  receipt.reset()
   window.removeEventListener('resize', handleWindowResize)
   if (resizeFrame) window.cancelAnimationFrame(resizeFrame)
   stopResize()
@@ -1461,7 +1496,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .question-detail {
-  height: 100vh; height: 100dvh;
+  height: 100vh;
   height: 100dvh;
   display: flex;
   flex-direction: column;
@@ -1475,14 +1510,18 @@ onBeforeUnmount(() => {
   display: flex;
   overflow: hidden;
   min-height: 0;
-  height: 100%;
 }
 
+.main-container:not(.mobile-mode) { margin: 12px; }
+.main-container:not(.mobile-mode) > :is(.left-panel, .right-panel, .ai-panel-shell) {
+  border-radius: 18px;
+  box-shadow: var(--cw-shadow-card);
+}
 .left-panel {
   flex: 0 0 auto;
   min-width: 0;
   background: #fff;
-  padding: 0 28px 12px;
+  padding: 0 22px 12px;
   height: 100%;
   overflow-y: auto;
   overflow-x: hidden;
@@ -1507,7 +1546,6 @@ onBeforeUnmount(() => {
   overflow: hidden;
   height: 100%;
   margin-right: 0;
-  border-radius: 0 0 8px 0;
 }
 
 .right-panel::-webkit-scrollbar {
@@ -1520,9 +1558,9 @@ onBeforeUnmount(() => {
 }
 
 .resize-handle {
-  width: 6px;
+  width: 10px;
   flex-shrink: 0;
-  background: var(--cw-border);
+  background: transparent;
   cursor: col-resize;
   display: flex;
   align-items: center;
@@ -1549,8 +1587,9 @@ onBeforeUnmount(() => {
 .editor-toolbar {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 14px;
+  gap: 6px;
+  padding: 10px 14px;
+  flex-wrap: wrap;
   background: #ffffff;
   border-bottom: 1px solid var(--cw-border);
   flex-shrink: 0;
@@ -1559,6 +1598,8 @@ onBeforeUnmount(() => {
   scrollbar-width: none;
 }
 
+.editor-toolbar .el-button { margin: 0; padding-inline: 13px; font-size: 13px; }
+.editor-toolbar :deep(.el-select__wrapper) { min-height: 32px; border-radius: 10px; background: var(--cw-bg-page); box-shadow: none; }
 .editor-toolbar::-webkit-scrollbar {
   display: none;
 }
@@ -1576,13 +1617,13 @@ onBeforeUnmount(() => {
 }
 
 .ai-entry-button {
-  color: #9b87f5;
+  color: var(--cw-brand);
 }
 
 .ai-entry-button:hover,
 .ai-entry-button.active {
   border-color: var(--cw-accent-ai);
-  background: #f1effd;
+  background: var(--cw-brand-soft);
   color: var(--cw-accent-ai);
 }
 
@@ -1614,7 +1655,7 @@ onBeforeUnmount(() => {
 .editor-status {
   margin-left: auto;
   font-size: 12px;
-  color: #7b828c;
+  color: var(--cw-text-3);
   transition: color 0.3s;
 }
 
@@ -1647,7 +1688,7 @@ onBeforeUnmount(() => {
 
 .result-resize-handle {
   height: 8px;
-  background: var(--cw-border);
+  background: var(--cw-bg-page);
   cursor: ns-resize;
   display: flex;
   align-items: center;
@@ -1729,6 +1770,7 @@ onBeforeUnmount(() => {
   /* 结果区在手机档占满剩余高度，不再受拖拽出来的固定高度约束 */
   .result-wrapper {
     height: auto !important;
+    max-height: none;
     flex: 1 1 auto;
     min-height: 0;
   }

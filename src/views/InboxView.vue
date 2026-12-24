@@ -1,5 +1,5 @@
 <template>
-  <div class="inbox-page">
+  <div class="inbox-page cw-studio">
     <AppNavBar active="inbox">
       <template #actions>
         <el-tooltip content="刷新消息" placement="bottom">
@@ -475,59 +475,8 @@ onMounted(reload)
 .inbox-page {
   min-height: 100vh; min-height: 100dvh;
   min-height: 100dvh;
-  background: #f5f6f8;
+  background: var(--cw-bg-page);
   color: var(--cw-text-1);
-}
-.navbar {
-  height: 58px;
-  padding: 0 32px;
-  border-bottom: 1px solid var(--cw-border);
-  background: #fff;
-  display: flex;
-  align-items: center;
-  gap: 36px;
-}
-.brand {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  color: var(--cw-text-1);
-  font-size: 18px;
-  font-weight: 700;
-  cursor: pointer;
-}
-.brand-mark {
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
-  background: var(--cw-brand);
-  color: #fff;
-  display: grid;
-  place-items: center;
-}
-.navbar nav {
-  flex: 1;
-  align-self: stretch;
-  display: flex;
-  gap: 26px;
-}
-.navbar nav button {
-  padding: 0;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: #666b73;
-  cursor: pointer;
-}
-.navbar nav button:hover,
-.navbar nav button.active {
-  color: var(--cw-brand-dark);
-}
-.navbar nav button.active {
-  border-bottom-color: var(--cw-brand);
 }
 .page-heading {
   width: min(1240px, calc(100% - 64px));
@@ -545,9 +494,9 @@ onMounted(reload)
 }
 .page-heading h1 {
   margin: 0;
-  font-size: 28px;
+  font-size: clamp(28px, 3vw, 36px);
   line-height: 1.2;
-  letter-spacing: 0;
+  letter-spacing: -.045em;
 }
 .page-heading p {
   margin: 8px 0 0;
@@ -565,11 +514,10 @@ onMounted(reload)
 .inbox-workspace {
   width: min(1240px, calc(100% - 64px));
   height: calc(100vh - 164px); height: calc(100dvh - 164px);
-  height: calc(100dvh - 164px);
   min-height: 520px;
   margin: 0 auto 28px;
-  border: 1px solid #e2e5e9;
-  border-radius: 8px;
+  border: 1px solid var(--cw-border);
+  border-radius: 22px;
   background: #fff;
   display: grid;
   grid-template-columns: 390px minmax(0, 1fr);
@@ -615,7 +563,7 @@ onMounted(reload)
   background: var(--cw-bg-page);
 }
 .message-row.active {
-  background: #fff8eb;
+  background: var(--cw-brand-soft);
   box-shadow: inset 3px 0 var(--cw-brand);
 }
 .type-icon,
@@ -629,7 +577,7 @@ onMounted(reload)
 .type-icon {
   width: 36px;
   height: 36px;
-  border-radius: 8px;
+  border-radius: 14px;
   font-size: 17px;
 }
 .type-icon.review {
@@ -642,7 +590,7 @@ onMounted(reload)
   color: var(--cw-brand-dark);
 }
 .type-icon.like {
-  background: #fff2e3;
+  background: var(--cw-brand-soft);
   color: var(--cw-brand-dark);
 }
 .type-icon.checked {
@@ -761,7 +709,7 @@ onMounted(reload)
   width: 44px;
   height: 44px;
   margin-bottom: 4px;
-  border-radius: 8px;
+  border-radius: 14px;
   background: var(--cw-bg-page);
   color: #8d9299;
   font-size: 20px;
@@ -790,7 +738,7 @@ onMounted(reload)
 .detail-empty-icon {
   width: 60px;
   height: 60px;
-  border-radius: 8px;
+  border-radius: 14px;
   background: var(--cw-bg-page);
   color: #9a9fa6;
   font-size: 27px;
@@ -827,7 +775,7 @@ onMounted(reload)
 .detail-type-icon {
   width: 46px;
   height: 46px;
-  border-radius: 8px;
+  border-radius: 14px;
   font-size: 21px;
 }
 .detail-type-icon.review {
@@ -835,7 +783,7 @@ onMounted(reload)
   color: var(--cw-success);
 }
 .detail-type-icon.like {
-  background: #fff2e3;
+  background: var(--cw-brand-soft);
   color: var(--cw-brand-dark);
 }
 .detail-type-icon.checked {
@@ -919,7 +867,6 @@ onMounted(reload)
   .inbox-workspace {
     width: calc(100% - 20px);
     height: calc(100vh - 132px); height: calc(100dvh - 132px);
-    height: calc(100dvh - 132px);
     min-height: 460px;
     margin: 0 10px 10px;
     grid-template-columns: 1fr;
@@ -965,5 +912,12 @@ onMounted(reload)
     align-items: flex-start;
     flex-direction: column;
   }
+}
+.detail-empty-icon { color: var(--cw-brand); background: var(--cw-brand-soft); border-radius: 20px; }
+.message-row.active { box-shadow: inset 3px 0 var(--cw-brand); }
+.detail-heading h2 { letter-spacing: -.03em; }
+@media (max-width: 560px) {
+  .title-line { flex-wrap: wrap; }
+  .page-heading { gap: 8px; }
 }
 </style>

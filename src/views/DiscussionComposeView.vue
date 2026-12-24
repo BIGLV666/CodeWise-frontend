@@ -1,31 +1,6 @@
 <template>
-  <div class="compose-page">
-    <header class="navbar">
-      <div class="nav-left">
-        <MobileNavToggle :open="nav.open.value" label="打开主导航" @toggle="nav.toggle" />
-        <button class="logo" type="button" @click="navigateTopLevel(router, '/home')">
-          <BrandLogo :size="28" />
-        </button>
-        <nav class="cw-offcanvas" :class="{ 'is-open': nav.open.value }" aria-label="主导航">
-          <div class="nav-drawer-head cw-only-phone">
-            <span>导航</span>
-            <button class="nav-drawer-close cw-tap" type="button" aria-label="收起导航" @click="nav.close">
-              <el-icon><Close /></el-icon>
-            </button>
-          </div>
-          <button type="button" @click="navigateTopLevel(router, '/home')">题库</button>
-          <button type="button">竞赛</button>
-          <button class="active" type="button" @click="navigateTopLevel(router, '/discuss')">讨论</button>
-          <button type="button" @click="navigateTopLevel(router, '/review')">复习</button>
-        </nav>
-      </div>
-
-      <div class="nav-right">
-        <button class="avatar-entry" type="button" aria-label="进入个人主页" @click="navigateTopLevel(router, '/profile')">
-          <el-avatar :size="32" :src="avatarUrl">{{ avatarText }}</el-avatar>
-        </button>
-      </div>
-    </header>
+  <div class="compose-page cw-studio">
+    <AppNavBar active="discuss" />
 
     <main class="compose-shell">
       <section v-loading="loadingPost" class="compose-card" element-loading-text="正在载入帖子...">
@@ -101,28 +76,23 @@
       </section>
     </main>
 
-    <MobileNavBackdrop v-if="nav.open.value" @close="nav.close" />
   </div>
 </template>
 
 <script setup lang="ts">
+import AppNavBar from '@/components/layout/AppNavBar.vue'
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Close } from '@element-plus/icons-vue'
 import communityApi from '@/api/communityApi'
 import LegalNotice from '@/components/legal/LegalNotice.vue'
 import { normalizeAvatarUrl } from '@/utils/avatar'
 import { renderMarkdown } from '@/utils/markdown'
-import MobileNavToggle from '@/components/layout/MobileNavToggle.vue'
-import MobileNavBackdrop from '@/components/layout/MobileNavBackdrop.vue'
-import { useMobileNav } from '@/composables/useMobileNav'
 import { navigateTopLevel } from '@/utils/navigation'
 import { logWarn } from '@/utils/logger'
 
 const router = useRouter()
 // 手机档主导航转成抽屉
-const nav = useMobileNav()
 const route = useRoute()
 const editorRef = ref<HTMLTextAreaElement>()
 const submitting = ref(false)
@@ -270,87 +240,9 @@ onMounted(loadEditingPost)
 <style scoped>
 .compose-page {
   min-height: 100vh; min-height: 100dvh;
-  background: linear-gradient(180deg, #f7f8fb 0%, #f3f5f8 100%);
+  background: var(--cw-bg-page);
   color: var(--cw-text-1);
   font-family: var(--cw-font-sans);
-}
-
-.navbar {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  height: 58px;
-  padding: 0 28px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  background: rgba(255, 255, 255, 0.96);
-  border-bottom: 1px solid var(--cw-border);
-}
-
-.nav-left,
-.nav-left nav,
-.logo,
-.nav-right {
-  display: flex;
-  align-items: center;
-}
-
-.nav-left {
-  gap: 34px;
-}
-
-.nav-left nav {
-  height: 58px;
-  gap: 26px;
-}
-
-.logo {
-  border: 0;
-  background: transparent;
-  font: inherit;
-  cursor: pointer;
-  gap: 9px;
-  color: var(--cw-text-1);
-  font-size: 18px;
-  font-weight: 700;
-}
-
-.logo-mark {
-  width: 28px;
-  height: 28px;
-  display: grid;
-  place-items: center;
-  border-radius: 6px;
-  background: var(--cw-brand);
-  color: #fff;
-}
-
-.nav-left nav button {
-  border: 0;
-  background: transparent;
-  font: inherit;
-  cursor: pointer;
-  height: 100%;
-  color: #65676b;
-}
-
-.nav-left nav button:hover,
-.nav-left nav button.active {
-  color: var(--cw-brand-dark);
-}
-
-.nav-left nav button.active {
-  border-bottom: 2px solid var(--cw-brand);
-}
-
-.avatar-entry {
-  border: 0;
-  background: transparent;
-  font: inherit;
-  cursor: pointer;
-  padding: 0;
-  border-radius: 50%;
 }
 
 .compose-shell {
@@ -361,7 +253,6 @@ onMounted(loadEditingPost)
 
 .compose-card {
   height: calc(100vh - 120px); height: calc(100dvh - 120px);
-  height: calc(100dvh - 120px);
   min-height: 620px;
   border: 1px solid var(--cw-border);
   border-radius: 10px;
@@ -455,7 +346,7 @@ onMounted(loadEditingPost)
 
 .tool-chip:hover {
   color: var(--cw-brand-dark);
-  background: #fff6ea;
+  background: var(--cw-brand-soft);
   transform: translateY(-1px);
 }
 
@@ -598,7 +489,7 @@ onMounted(loadEditingPost)
   margin: 18px 0;
   padding: 10px 14px;
   border-left: 3px solid var(--cw-brand);
-  background: #fff9f0;
+  background: var(--cw-brand-soft);
   color: #5c6470;
 }
 
@@ -640,7 +531,7 @@ onMounted(loadEditingPost)
 }
 
 .markdown-body :deep(a) {
-  color: #0969da;
+  color: var(--cw-brand);
   text-decoration: none;
 }
 
@@ -691,31 +582,6 @@ onMounted(loadEditingPost)
 }
 
 @media (max-width: 768px) {
-  /* 主导航转成 .cw-offcanvas 抽屉，而不是窄屏直接隐藏 */
-  .navbar {
-    padding: 0 12px;
-    gap: 8px;
-  }
-
-  .nav-left {
-    gap: 10px;
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
-  .nav-left .cw-offcanvas {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 2px;
-  }
-
-  .nav-left .cw-offcanvas button {
-    width: 100%;
-    padding: 12px;
-    font-size: 15px;
-    text-align: left;
-  }
-
   .compose-shell {
     width: calc(100% - 24px);
     padding-top: 14px;
@@ -745,4 +611,10 @@ onMounted(loadEditingPost)
     padding: 20px 16px 32px;
   }
 }
+.compose-card { border-radius: 22px; box-shadow: var(--cw-shadow-card); }
+.title-input :deep(.el-input__inner) { font-size: clamp(22px, 2.5vw, 32px); letter-spacing: -.035em; }
+.tool-chip { border-radius: 12px; }
+.editor-toolbar { background: var(--cw-bg-page); }
+.preview-column { background: #fcfcfd; }
+.editor-area { font-size: 15px; line-height: 1.8; }
 </style>

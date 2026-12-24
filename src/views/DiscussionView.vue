@@ -1,45 +1,17 @@
 <template>
-  <div class="discussion-view">
-    <header class="navbar">
-      <div class="navbar-left">
-        <MobileNavToggle :open="nav.open.value" label="打开主导航" @toggle="nav.toggle" />
-        <button class="logo" type="button" @click="goHome">
-          <BrandLogo :size="28" />
-        </button>
-        <nav class="nav-menu cw-offcanvas" :class="{ 'is-open': nav.open.value }" aria-label="主导航">
-          <div class="nav-drawer-head cw-only-phone">
-            <span>导航</span>
-            <button class="nav-drawer-close cw-tap" type="button" aria-label="收起导航" @click="nav.close">
-              <el-icon><Close /></el-icon>
-            </button>
-          </div>
-          <button class="nav-item" type="button" @click="goHome">题库</button>
-          <button class="nav-item" type="button">竞赛</button>
-          <button class="nav-item active" type="button">讨论</button>
-          <button class="nav-item" type="button" @click="goReview">复习</button>
-          <LegalDrawerLinks />
-        </nav>
-      </div>
-
-      <div class="navbar-right">
-        <el-input
-          v-model="keyword"
-          class="search-input"
-          placeholder="搜索帖子、标签、题目..."
-          :prefix-icon="Search"
-          size="small"
-          clearable
-        />
-        <InboxButton />
-        <LegalHelpMenu class="cw-hide-phone" />
-        <button class="avatar-entry" type="button" @click="goProfile" aria-label="进入个人主页">
-          <el-avatar :size="32" :src="avatarUrl">{{ avatarText }}</el-avatar>
-        </button>
-      </div>
-    </header>
+  <div class="discussion-view cw-studio">
+    <AppNavBar active="discuss" show-search search-placeholder="搜索帖子、标签、题目..." v-model:search="keyword" />
 
     <main class="discussion-shell">
       <section class="feed-panel">
+        <div class="composer-card">
+          <div>
+            <h1>学习社区</h1>
+            <p>分享解题思路，讨论代码和面试经验。</p>
+          </div>
+          <el-button type="primary" :icon="EditPen" @click="openCreatePage">发布帖子</el-button>
+        </div>
+
         <div class="tabs-row">
           <button
             v-for="tab in tabs"
@@ -47,18 +19,11 @@
             type="button"
             class="tab-item"
             :class="{ active: activeTab === tab.value }"
+            :aria-pressed="activeTab === tab.value"
             @click="activeTab = tab.value"
           >
             {{ tab.label }}
           </button>
-        </div>
-
-        <div class="composer-card">
-          <div>
-            <h1>讨论</h1>
-            <p>分享刷题经验、面试复盘、系统设计和学习计划。</p>
-          </div>
-          <el-button type="primary" :icon="EditPen" @click="openCreatePage">发布帖子</el-button>
         </div>
 
         <div v-if="(loading && posts.length === 0) || postSearchLoading" class="state-line">
@@ -112,10 +77,8 @@
       </section>
 
       <aside class="side-panel">
-        <section class="side-card search-card">
-          <el-input v-model="keyword" placeholder="搜索帖子、标签、题目" :prefix-icon="Search" clearable />
-
-          <div v-if="keyword.trim()" class="search-groups">
+        <section v-if="keyword.trim()" class="side-card search-card">
+          <div class="search-groups">
             <div class="search-group">
               <div class="search-group-title">
                 <span>匹配标签</span>
@@ -200,24 +163,17 @@
       </aside>
     </main>
 
-    <MobileNavBackdrop v-if="nav.open.value" @close="nav.close" />
   </div>
 </template>
 
 <script setup lang="ts">
+import AppNavBar from '@/components/layout/AppNavBar.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { ChatDotRound, Close, EditPen, Loading, Pointer, Search, View } from '@element-plus/icons-vue'
+import { ChatDotRound, EditPen, Loading, Pointer, View } from '@element-plus/icons-vue'
 import communityApi from '@/api/communityApi'
 import questionApi from '@/api/questionApi'
 import { normalizeAvatarUrl } from '@/utils/avatar'
-import InboxButton from '@/components/notification/InboxButton.vue'
-import LegalDrawerLinks from '@/components/legal/LegalDrawerLinks.vue'
-import LegalHelpMenu from '@/components/legal/LegalHelpMenu.vue'
-import MobileNavToggle from '@/components/layout/MobileNavToggle.vue'
-import MobileNavBackdrop from '@/components/layout/MobileNavBackdrop.vue'
-import { useMobileNav } from '@/composables/useMobileNav'
-import { navigateTopLevel } from '@/utils/navigation'
 import { logWarn } from '@/utils/logger'
 
 interface CommunityPost {
@@ -247,7 +203,6 @@ interface QuestionResult {
 
 const router = useRouter()
 // 手机档主导航转成抽屉；搜索框留在顶栏（右侧簇只有收件箱+头像，放得下）
-const nav = useMobileNav()
 const keyword = ref('')
 const selectedTag = ref('')
 const activeTab = ref('recommended')
@@ -271,8 +226,6 @@ const tabs = [
   { label: '技术交流', value: 'tech' },
 ]
 
-const avatarUrl = computed(() => normalizeAvatarUrl(localStorage.getItem('avatarUrl') || ''))
-const avatarText = computed(() => (localStorage.getItem('userName') || 'CW').slice(0, 2).toUpperCase())
 const isSearchActive = computed(() => Boolean(keyword.value.trim() || selectedTag.value))
 
 const allTags = computed(() => {
@@ -505,9 +458,6 @@ const formatDate = (date?: string) => {
   return parsed.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 }
 
-const goHome = () => navigateTopLevel(router, '/home')
-const goReview = () => navigateTopLevel(router, '/review')
-const goProfile = () => navigateTopLevel(router, '/profile')
 
 watch(keyword, () => {
   selectedTag.value = ''
@@ -531,101 +481,12 @@ onBeforeUnmount(() => {
 <style scoped>
 .discussion-view {
   min-height: 100vh; min-height: 100dvh;
-  min-height: 100dvh;
   background: var(--cw-bg-page);
   color: var(--cw-text-1);
   font-family: var(--cw-font-sans);
 }
 
-.navbar {
-  position: sticky;
-  top: 0;
-  z-index: 30;
-  height: 58px;
-  padding: 0 28px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  background: rgba(255, 255, 255, 0.96);
-  border-bottom: 1px solid var(--cw-border);
-}
-
-.navbar-left,
-.navbar-right,
-.nav-menu {
-  display: flex;
-  align-items: center;
-}
-
-.navbar-left {
-  gap: 32px;
-}
-
-.navbar-right {
-  gap: 14px;
-}
-
-.logo,
-.nav-item,
-.tab-item,
-.trend-item,
-.tag-cloud button,
-.avatar-entry,
-.question-result {
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  font-family: inherit;
-}
-
-.logo {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--cw-text-1);
-  font-size: 18px;
-  font-weight: 700;
-}
-
-.logo-icon,
-.nav-item.active {
-  color: var(--cw-brand);
-}
-
-.logo-icon {
-  font-size: 22px;
-  font-weight: 800;
-}
-
-.nav-menu {
-  gap: 4px;
-}
-
-.nav-item {
-  padding: 7px 15px;
-  border-radius: 6px;
-  color: var(--cw-text-2);
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.nav-item:hover,
-.nav-item.active {
-  background: var(--cw-brand-soft);
-  color: var(--cw-brand);
-}
-
-.search-input {
-  width: 250px;
-}
-
-.avatar-entry {
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  border-radius: 999px;
-}
-
+.tab-item, .trend-item, .tag-cloud button, .question-result { border: 0; background: transparent; cursor: pointer; }
 .discussion-shell {
   width: min(1320px, calc(100% - 64px));
   margin: 0 auto;
@@ -641,41 +502,26 @@ onBeforeUnmount(() => {
 }
 
 .tabs-row {
-  position: sticky;
-  top: 58px;
-  z-index: 20;
-  padding-top: 10px;
-  display: flex;
-  gap: 24px;
-  border-bottom: 1px solid var(--cw-border);
-  background: var(--cw-bg-page);
+  display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 16px;
 }
-
-.tab-item {
-  padding: 0 0 12px;
-  border-bottom: 2px solid transparent;
-  color: var(--cw-text-3);
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.tab-item.active {
-  border-bottom-color: var(--cw-text-1);
-  color: var(--cw-text-1);
-}
-
+.tab-item { border-radius: 20px; color: var(--cw-text-2); font: inherit; padding: 8px 15px; }
+.tab-item:hover { background: white; }
+.tab-item.active { background: var(--cw-text-1); color: white; }
 .composer-card,
 .post-card,
 .side-card {
   background: #ffffff;
   border: 1px solid var(--cw-border);
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.04);
+  border-radius: 20px;
+  box-shadow: var(--cw-shadow-card);
 }
 
 .composer-card {
-  margin: 18px 0;
-  padding: 20px 22px;
+  margin: 0 0 22px;
+  padding: 6px 0;
+  border: none;
+  background: none;
+  box-shadow: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -685,7 +531,8 @@ onBeforeUnmount(() => {
 .composer-card h1 {
   margin: 0 0 5px;
   color: var(--cw-text-1);
-  font-size: 24px;
+  font-size: clamp(28px, 3vw, 38px);
+  letter-spacing: -.045em;
 }
 
 .composer-card p,
@@ -715,7 +562,7 @@ onBeforeUnmount(() => {
 }
 
 .post-card:hover {
-  border-color: #ffe1b8;
+  border-color: var(--cw-brand-border);
   box-shadow: 0 12px 26px rgba(15, 23, 42, 0.08);
   transform: translateY(-2px);
 }
@@ -829,7 +676,6 @@ onBeforeUnmount(() => {
 }
 
 .search-groups {
-  margin-top: 16px;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -993,37 +839,10 @@ onBeforeUnmount(() => {
   }
 
   /* 搜索框可收缩，避免 769–1024 区间顶破顶栏 */
-  .search-input {
-    width: 180px;
-    flex: 0 1 180px;
-    min-width: 96px;
-  }
+
 }
 
 @media (max-width: 768px) {
-  /* 主导航转成 .cw-offcanvas 抽屉；搜索框保留（手机端搜索是主功能） */
-  .navbar {
-    padding: 0 12px;
-    gap: 8px;
-  }
-
-  .navbar-left {
-    gap: 10px;
-    flex: 0 0 auto;
-  }
-
-  .navbar-right {
-    gap: 6px;
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
-  .search-input {
-    width: auto;
-    flex: 1 1 90px;
-    min-width: 0;
-  }
-
   .discussion-shell {
     width: calc(100% - 24px);
     padding-top: 14px;
@@ -1042,5 +861,9 @@ onBeforeUnmount(() => {
   .post-cover {
     display: none;
   }
+}
+@media (max-width: 560px) {
+  .tab-item { padding: 8px; font-size: 13px; }
+  .composer-card { gap: 12px; margin-bottom: 14px; }
 }
 </style>

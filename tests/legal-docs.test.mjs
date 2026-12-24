@@ -239,13 +239,16 @@ test('登录页不再只有一句纯文本，声明入口可点击', () => {
 
 // ---------------------------------------------------------------- 全站常驻入口
 
-/** 每个自带一套导航栏的页面都要挂「帮助」菜单，否则那一页的用户找不到声明。 */
-const NAV_HOSTS = [
-  'src/components/layout/AppNavBar.vue',
-  'src/views/ReviewView.vue',
-  'src/views/DiscussionView.vue',
-  'src/views/ProfileView.vue',
-]
+const NAV_HOSTS = ['src/components/layout/AppNavBar.vue']
+
+test('学生工作区使用带桌面帮助和手机声明入口的共用导航栏', () => {
+  for (const page of [
+    'Home', 'Favorites', 'Plan', 'Notes', 'Review', 'LearningReport', 'Inbox',
+    'Profile', 'Agent', 'Coach', 'Discussion', 'DiscussionDetail', 'DiscussionCompose',
+  ]) {
+    assert.match(read('src/views/' + page + 'View.vue'), /<AppNavBar\b/, page + ' 缺少共用导航')
+  }
+})
 
 test('每个导航栏都挂了常驻「帮助」入口（手机档用 .cw-hide-phone 收起）', () => {
   for (const host of NAV_HOSTS) {

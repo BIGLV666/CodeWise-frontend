@@ -1,15 +1,14 @@
 <template>
   <span class="brand-logo" :class="{ inverse }">
-    <img :src="codewiseLogo" alt="" :style="markStyle" aria-hidden="true" />
+    <img :src="codewiseMark" :alt="showName ? '' : 'CodeWise'" :width="size" :height="size" />
     <span v-if="showName">CodeWise</span>
   </span>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
-import codewiseLogo from '@/assets/codewise-logo.svg'
+import codewiseMark from '@/assets/codewise-mark.svg'
 
-const props = withDefaults(defineProps<{
+withDefaults(defineProps<{
   size?: number
   inverse?: boolean
   showName?: boolean
@@ -19,25 +18,23 @@ const props = withDefaults(defineProps<{
   showName: true,
 })
 
-const markStyle = computed(() => ({
-  width: `${props.size}px`,
-  height: `${props.size}px`,
-}))
 </script>
 
 <style scoped>
 .brand-logo {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   min-width: 0;
-  color: var(--cw-text-1);
-  font-size: 18px;
+  color: #171719;
+  color-scheme: light;
+  font-size: var(--wordmark-size, 18px);
+  letter-spacing: -.035em;
   font-weight: 750;
   line-height: 1;
   white-space: nowrap;
 }
 
-.brand-logo.inverse { color: #fff; }
+.brand-logo.inverse { color: #fff; color-scheme: dark; }
 .brand-logo img { display: block; flex: 0 0 auto; }
 </style>

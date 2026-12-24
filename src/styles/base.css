@@ -24,7 +24,7 @@ body {
 }
 
 ::selection {
-  background: rgba(255, 161, 22, 0.22);
+  background: color-mix(in srgb, var(--cw-brand) 20%, transparent);
 }
 
 /* 细滚动条，避免默认宽滚动条破坏卡片布局观感 */

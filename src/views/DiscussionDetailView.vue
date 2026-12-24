@@ -1,28 +1,6 @@
 <template>
-  <div class="detail-page">
-    <header class="navbar">
-      <div class="nav-left">
-        <MobileNavToggle :open="nav.open.value" label="打开主导航" @toggle="nav.toggle" />
-        <button class="logo" type="button" @click="navigateTopLevel(router, '/home')">
-          <BrandLogo :size="28" />
-        </button>
-        <nav class="cw-offcanvas" :class="{ 'is-open': nav.open.value }" aria-label="主导航">
-          <div class="nav-drawer-head cw-only-phone">
-            <span>导航</span>
-            <button class="nav-drawer-close cw-tap" type="button" aria-label="收起导航" @click="nav.close">
-              <el-icon><Close /></el-icon>
-            </button>
-          </div>
-          <button type="button" @click="navigateTopLevel(router, '/home')">题库</button>
-          <button type="button">竞赛</button>
-          <button class="active" type="button" @click="navigateTopLevel(router, '/discuss')">讨论</button>
-          <button type="button" @click="navigateTopLevel(router, '/review')">复习</button>
-        </nav>
-      </div>
-      <button class="avatar-entry" type="button" aria-label="进入个人主页" @click="navigateTopLevel(router, '/profile')">
-        <el-avatar :size="32" :src="avatarUrl">{{ avatarText }}</el-avatar>
-      </button>
-    </header>
+  <div class="detail-page cw-studio">
+    <AppNavBar active="discuss" />
 
     <main class="page-shell">
       <section class="main-column">
@@ -174,23 +152,20 @@
       </aside>
     </main>
 
-    <MobileNavBackdrop v-if="nav.open.value" @close="nav.close" />
   </div>
 </template>
 
 <script setup lang="ts">
+import AppNavBar from '@/components/layout/AppNavBar.vue'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChatDotRound, Close, Delete, Edit, Loading, Pointer } from '@element-plus/icons-vue'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChatDotRound, Delete, Edit, Loading, Pointer } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import communityApi from '@/api/communityApi'
 import { errorText, isLocalFailure } from '@/api/request'
 import { normalizeAvatarUrl } from '@/utils/avatar'
 import { renderMarkdown } from '@/utils/markdown'
 import LegalNotice from '@/components/legal/LegalNotice.vue'
-import MobileNavToggle from '@/components/layout/MobileNavToggle.vue'
-import MobileNavBackdrop from '@/components/layout/MobileNavBackdrop.vue'
-import { useMobileNav } from '@/composables/useMobileNav'
 import { navigateTopLevel } from '@/utils/navigation'
 import type UserDto from '@/types/UserDto'
 import { logWarn } from '@/utils/logger'
@@ -226,7 +201,6 @@ interface CommunityComment {
 const route = useRoute()
 const router = useRouter()
 // 手机档主导航转成抽屉
-const nav = useMobileNav()
 const post = ref<CommunityPost | null>(null)
 const comments = ref<CommunityComment[]>([])
 const loading = ref(true)
@@ -503,14 +477,8 @@ watch(() => route.params.postId, () => {
 </script>
 
 <style scoped>
-.detail-page { min-height: 100vh; min-height: 100dvh; min-height: 100dvh; background: var(--cw-bg-page); color: var(--cw-text-1); font-family: var(--cw-font-sans); }
-.navbar { position: sticky; top: 0; z-index: 20; height: 58px; padding: 0 28px; display: flex; align-items: center; justify-content: space-between; background: rgba(255,255,255,.96); border-bottom: 1px solid var(--cw-border); }
-.nav-left, .nav-left nav, .logo { display: flex; align-items: center; }
-.nav-left { gap: 34px; }.nav-left nav { height: 58px; gap: 26px; }
+.detail-page { min-height: 100vh; min-height: 100dvh; background: var(--cw-bg-page); color: var(--cw-text-1); font-family: var(--cw-font-sans); }
 button { border: 0; background: transparent; font: inherit; cursor: pointer; }
-.logo { gap: 9px; color: var(--cw-text-1); font-size: 18px; font-weight: 700; }.logo-mark { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 6px; background: var(--cw-brand); color: #fff; }
-.nav-left nav button { height: 100%; color: #65676b; }.nav-left nav button:hover, .nav-left nav button.active { color: var(--cw-brand-dark); }.nav-left nav button.active { border-bottom: 2px solid var(--cw-brand); }
-.avatar-entry { padding: 0; border-radius: 50%; }
 .page-shell { width: min(1180px, calc(100% - 48px)); margin: 0 auto; padding: 24px 0 56px; display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 24px; align-items: start; }
 .main-column { min-width: 0; }.back-link { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 14px; color: var(--cw-text-3); }.back-link:hover { color: var(--cw-brand-dark); }
 .thread-card, .comments-panel, .side-panel, .loading-panel { border: 1px solid var(--cw-border); border-radius: 8px; background: #fff; }
@@ -519,22 +487,16 @@ h1 { margin: 25px 0 12px; color: #1f2328; font-size: 28px; line-height: 1.35; le
 .tag-row :deep(.el-tag) { border-color: #e6e8eb; background: var(--cw-bg-page); color: #5f6368; }
 .markdown-body { min-height: 180px; color: var(--cw-text-1); font-size: 16px; line-height: 1.85; overflow-wrap: anywhere; }
 .markdown-body :deep(h2), .markdown-body :deep(h3), .markdown-body :deep(h4) { margin: 28px 0 12px; color: var(--cw-text-1); line-height: 1.4; letter-spacing: 0; }.markdown-body :deep(h2) { padding-bottom: 8px; border-bottom: 1px solid var(--cw-bg-subtle); font-size: 21px; }.markdown-body :deep(h3) { font-size: 18px; }
-.markdown-body :deep(p) { margin: 0 0 16px; }.markdown-body :deep(ul), .markdown-body :deep(ol) { margin: 0 0 18px; padding-left: 26px; }.markdown-body :deep(blockquote) { margin: 18px 0; padding: 10px 16px; border-left: 3px solid var(--cw-brand); background: #fff9f0; color: #5c6470; }
+.markdown-body :deep(p) { margin: 0 0 16px; }.markdown-body :deep(ul), .markdown-body :deep(ol) { margin: 0 0 18px; padding-left: 26px; }.markdown-body :deep(blockquote) { margin: 18px 0; padding: 10px 16px; border-left: 3px solid var(--cw-brand); background: var(--cw-brand-soft); color: #5c6470; }
 .markdown-body :deep(pre) { margin: 18px 0; padding: 16px; border-radius: 6px; background: var(--cw-bg-page); overflow-x: auto; }.markdown-body :deep(code) { padding: 2px 5px; border-radius: 4px; background: var(--cw-bg-page); color: var(--cw-danger); font-family: var(--cw-font-mono); font-size: 13px; }.markdown-body :deep(pre code) { padding: 0; background: transparent; color: var(--cw-text-1); }
 .markdown-body :deep(.katex-display) { overflow-x: auto; overflow-y: hidden; padding: 4px 0; }.markdown-body :deep(.task-list-item) { list-style: none; }.markdown-body :deep(.task-list-item input) { margin: 0 8px 0 -20px; }
-.markdown-body :deep(a) { color: #0969da; text-decoration: none; }.markdown-body :deep(a:hover) { text-decoration: underline; }.markdown-body :deep(img) { max-width: 100%; border-radius: 6px; }.markdown-body :deep(table) { width: 100%; margin: 18px 0; border-collapse: collapse; }.markdown-body :deep(th), .markdown-body :deep(td) { padding: 9px 12px; border: 1px solid #dfe2e5; text-align: left; }
+.markdown-body :deep(a) { color: var(--cw-brand); text-decoration: none; }.markdown-body :deep(a:hover) { text-decoration: underline; }.markdown-body :deep(img) { max-width: 100%; border-radius: 6px; }.markdown-body :deep(table) { width: 100%; margin: 18px 0; border-collapse: collapse; }.markdown-body :deep(th), .markdown-body :deep(td) { padding: 9px 12px; border: 1px solid #dfe2e5; text-align: left; }
 .thread-actions { min-height: 58px; margin-top: 28px; border-top: 1px solid var(--cw-bg-subtle); display: flex; align-items: center; gap: 24px; }.like-action { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 0 4px; color: var(--cw-text-3); transition: color .16s ease, transform .16s ease; }.like-action:hover, .like-action.liked { color: var(--cw-danger); }.like-action:active { transform: scale(.94); }.like-action:disabled { cursor: wait; opacity: .7; }.comment-count { display: inline-flex; align-items: center; gap: 6px; color: var(--cw-text-3); font-size: 14px; }
 .comments-panel { margin-top: 18px; padding: 24px 28px; }.comments-panel h2, .side-panel h2 { margin: 0; font-size: 16px; letter-spacing: 0; }.comments-panel h2 span { color: var(--cw-text-3); font-size: 13px; font-weight: 400; }.comment-editor { display: flex; align-items: flex-start; gap: 11px; margin-top: 18px; padding-bottom: 22px; border-bottom: 1px solid var(--cw-bg-subtle); }.editor-main { flex: 1; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }.comment-notice { width: 100%; margin: 0; }
-.comment-list { display: flex; flex-direction: column; }.comment-thread { border-bottom: 1px solid var(--cw-bg-subtle); transition: background-color .2s ease; }.comment-thread.targeted { margin: 0 -12px; padding: 0 12px; border-radius: 6px; background: #fff8eb; }.comment-thread:last-child { border-bottom: 0; }.comment-item { display: flex; gap: 11px; padding: 20px 0; }.comment-main { flex: 1; min-width: 0; }.comment-meta { display: flex; align-items: baseline; gap: 10px; }.comment-meta strong { font-size: 14px; }.comment-meta span { color: var(--cw-text-3); font-size: 12px; }.comment-item p, .reply-item p { margin: 10px 0 7px; line-height: 1.7; white-space: pre-wrap; }.comment-actions { display: flex; align-items: center; gap: 14px; }.like-action.small { min-height: 25px; font-size: 13px; }.reply-button, .delete-comment-button { padding: 3px 2px; color: #818690; font-size: 13px; }.reply-button:hover { color: var(--cw-brand-dark); }.delete-comment-button:hover { color: var(--cw-danger); }.reply-toggle { margin-top: 10px; padding: 5px 2px; display: inline-flex; align-items: center; gap: 5px; color: var(--cw-text-3); font-size: 13px; }.reply-toggle:hover { color: var(--cw-brand-dark); }.reply-list { margin-top: 9px; display: flex; flex-direction: column; gap: 12px; }.reply-item { display: flex; gap: 10px; padding: 16px; border-radius: 8px; background: #f2f3f4; }.reply-main { flex: 1; min-width: 0; }.reply-target { color: #1683e8; }.reply-editor { margin-top: 12px; padding: 12px; border-radius: 8px; background: #f2f3f4; }.reply-editor > div { margin-top: 8px; display: flex; justify-content: flex-end; gap: 6px; }.comments-state, .loading-panel { min-height: 120px; display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--cw-text-3); }
+.comment-list { display: flex; flex-direction: column; }.comment-thread { border-bottom: 1px solid var(--cw-bg-subtle); transition: background-color .2s ease; }.comment-thread.targeted { margin: 0 -12px; padding: 0 12px; border-radius: 6px; background: var(--cw-brand-soft); }.comment-thread:last-child { border-bottom: 0; }.comment-item { display: flex; gap: 11px; padding: 20px 0; }.comment-main { flex: 1; min-width: 0; }.comment-meta { display: flex; align-items: baseline; gap: 10px; }.comment-meta strong { font-size: 14px; }.comment-meta span { color: var(--cw-text-3); font-size: 12px; }.comment-item p, .reply-item p { margin: 10px 0 7px; line-height: 1.7; white-space: pre-wrap; }.comment-actions { display: flex; align-items: center; gap: 14px; }.like-action.small { min-height: 25px; font-size: 13px; }.reply-button, .delete-comment-button { padding: 3px 2px; color: #818690; font-size: 13px; }.reply-button:hover { color: var(--cw-brand-dark); }.delete-comment-button:hover { color: var(--cw-danger); }.reply-toggle { margin-top: 10px; padding: 5px 2px; display: inline-flex; align-items: center; gap: 5px; color: var(--cw-text-3); font-size: 13px; }.reply-toggle:hover { color: var(--cw-brand-dark); }.reply-list { margin-top: 9px; display: flex; flex-direction: column; gap: 12px; }.reply-item { display: flex; gap: 10px; padding: 16px; border-radius: 8px; background: var(--cw-bg-page); }.reply-main { flex: 1; min-width: 0; }.reply-target { color: #1683e8; }.reply-editor { margin-top: 12px; padding: 12px; border-radius: 8px; background: var(--cw-bg-page); }.reply-editor > div { margin-top: 8px; display: flex; justify-content: flex-end; gap: 6px; }.comments-state, .loading-panel { min-height: 120px; display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--cw-text-3); }
 .side-column { position: sticky; top: 82px; display: flex; flex-direction: column; gap: 16px; }.side-panel { padding: 18px; }.side-panel h2 { padding-bottom: 12px; border-bottom: 1px solid var(--cw-bg-subtle); }.side-author { display: flex; align-items: center; gap: 11px; padding-top: 16px; }.side-author strong { font-size: 14px; }.author-bio { margin: 14px 0; color: var(--cw-text-3); font-size: 13px; line-height: 1.6; }.author-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }.author-stats div { padding: 9px 4px; border-radius: 6px; background: var(--cw-bg-page); display: flex; flex-direction: column; align-items: center; gap: 3px; }.author-stats span { color: var(--cw-text-3); font-size: 11px; }.author-stats strong { font-size: 14px; }.topic-link { width: 100%; padding: 12px 2px; border-bottom: 1px solid #f0f1f3; display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #555b65; text-align: left; }.topic-link > span { min-width: 0; display: flex; flex-direction: column; gap: 3px; }.topic-link small { color: var(--cw-brand-dark); }.topic-link:last-child { border-bottom: 0; }.topic-link:hover { color: var(--cw-brand-dark); }
 @media (max-width: 1024px) { .page-shell { grid-template-columns: 1fr; }.side-column { position: static; } }
 @media (max-width: 768px) {
-  /* 主导航转成 .cw-offcanvas 抽屉，而不是窄屏直接隐藏 */
-  .navbar { padding: 0 12px; gap: 8px; }
-  .nav-left { gap: 10px; flex: 1 1 auto; min-width: 0; }
-  .nav-left .cw-offcanvas { height: auto; flex-direction: column; align-items: stretch; gap: 2px; }
-  .nav-left .cw-offcanvas button { height: auto; width: 100%; padding: 12px; font-size: 15px; text-align: left; }
-  .nav-left .cw-offcanvas button.active { border-bottom: 0; border-left: 3px solid var(--cw-brand); background: var(--cw-brand-soft); }
   .page-shell { width: calc(100% - 24px); padding-top: 14px; }
   .thread-card { padding: 20px 18px 0; }
   .post-heading-row { align-items: center; }
@@ -543,4 +505,9 @@ h1 { margin: 25px 0 12px; color: #1f2328; font-size: 28px; line-height: 1.35; le
   h1 { font-size: 23px; }
   .comment-editor > .el-avatar { display: none; }
 }
+.thread-card, .comments-panel, .side-panel, .loading-panel { border-radius: 22px; box-shadow: var(--cw-shadow-card); }
+.thread-card { padding: clamp(20px, 3vw, 40px); }
+.post-heading-row h1 { font-size: clamp(24px, 3vw, 36px); line-height: 1.25; letter-spacing: -.035em; }
+.thread-card .markdown-body { font-size: 16px; line-height: 1.85; overflow-wrap: anywhere; }
+.reply-item, .reply-editor { border-radius: 14px; }
 </style>

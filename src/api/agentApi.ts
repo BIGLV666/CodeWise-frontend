@@ -73,11 +73,11 @@ interface AgentResponse<T> {
   data: T
 }
 
+const agentBaseUrl = import.meta.env.VITE_AGENT_BASE_URL || (import.meta.env.PROD ? '/agentapi' : 'http://localhost:8000')
 const agentRequest = axios.create({
-  baseURL: import.meta.env.VITE_AGENT_BASE_URL || 'http://localhost:8000',
+  baseURL: agentBaseUrl,
   timeout: 120_000,
 })
-const agentBaseUrl = import.meta.env.VITE_AGENT_BASE_URL || 'http://localhost:8000'
 
 agentRequest.interceptors.request.use((config) => {
   const token = localStorage.getItem('token')

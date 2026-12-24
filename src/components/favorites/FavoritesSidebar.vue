@@ -83,13 +83,12 @@ const goPlan = () => router.push('/plan')
   flex-shrink: 0;
   padding: 20px 16px 20px 24px;
   overflow-y: auto;
-  background: #ffffff;
-  border-right: 1px solid var(--cw-border);
+  background: var(--cw-bg-page);
 }
 
 .sidebar-card {
   border: 1px solid var(--cw-border);
-  border-radius: 10px;
+  border-radius: 16px;
   padding: 14px;
   margin-bottom: 18px;
   background: #ffffff;
@@ -170,4 +169,6 @@ const goPlan = () => router.push('/plan')
     border-right: 0;
   }
 }
+.menu-item { border-radius: 12px; }
+.menu-item.active { color: var(--cw-brand-deep); background: white; box-shadow: var(--cw-shadow-card); }
 </style>

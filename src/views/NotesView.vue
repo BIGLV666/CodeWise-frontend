@@ -1,6 +1,6 @@
 <template>
-  <div class="notes-view">
-    <AppNavBar active="home">
+  <div class="notes-view cw-studio">
+    <AppNavBar active="notes">
       <template #actions>
         <MobileNavToggle purpose="sidebar" :open="nav.open.value" :icon="Folder" label="打开文件夹" @toggle="nav.toggle" />
       </template>
@@ -10,7 +10,7 @@
       <!-- 左：文件夹栏 -->
       <aside class="folder-panel cw-offcanvas" :class="{ 'is-open': nav.open.value }">
         <div class="panel-header">
-          <span class="panel-title">文件夹</span>
+          <h1>学习笔记</h1>
           <el-button :icon="FolderAdd" text size="small" title="新建文件夹" @click="createFolder" />
         </div>
 
@@ -56,7 +56,7 @@
       <aside class="note-list-panel">
         <div class="panel-header">
           <span class="panel-title">{{ currentFolderLabel }}</span>
-          <el-button :icon="Plus" text size="small" title="新建笔记" @click="startCreate" />
+          <el-button :icon="Plus" text type="primary" @click="startCreate">新建笔记</el-button>
         </div>
 
         <div v-loading="notesLoading" class="note-list">
@@ -140,7 +140,9 @@
 
         <div v-else class="editor-empty">
           <el-icon><Notebook /></el-icon>
-          <p>选择左侧一条笔记，或点击右上角「+」新建笔记</p>
+          <h2>记下解题思路</h2>
+          <p>选择一条笔记继续编辑，或从空白页开始。</p>
+          <el-button type="primary" :icon="Plus" @click="startCreate">新建笔记</el-button>
         </div>
       </main>
     </div>
@@ -541,10 +543,15 @@ onMounted(() => {
 }
 
 /* ---------- 左：文件夹 ---------- */
+.panel-header h1 { font-size: 23px; letter-spacing: -.04em; margin: 0; }
+.editor-empty h2 { color: var(--cw-text-1); margin: 0; font-size: 26px; letter-spacing: -.035em; }
+.editor-empty { text-align: center; padding: 20px; }
+.editor-empty > .el-icon { color: var(--cw-brand); }
+.editor-empty .el-button { margin-top: 8px; }
 .folder-panel {
   width: 210px;
   flex-shrink: 0;
-  background: #ffffff;
+  background: var(--cw-bg-page);
   border-right: 1px solid var(--cw-border);
   padding: 16px 12px;
   overflow-y: auto;
@@ -627,7 +634,7 @@ onMounted(() => {
 
 /* ---------- 中：笔记列表 ---------- */
 .note-list-panel {
-  width: 300px;
+  width: clamp(200px, 21vw, 300px);
   flex-shrink: 0;
   background: #ffffff;
   border-right: 1px solid var(--cw-border);
@@ -702,6 +709,7 @@ onMounted(() => {
 }
 
 .editor-toolbar {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -762,7 +770,7 @@ onMounted(() => {
   color: var(--cw-text-3);
 }
 
-.editor-empty .el-icon {
+.editor-empty > .el-icon {
   font-size: 48px;
 }
 
@@ -776,7 +784,7 @@ onMounted(() => {
    * 三栏横排在 375px 下会把编辑器挤到只剩一百多像素。 */
   .main-container {
     flex-direction: column;
-    overflow: visible;
+    overflow-y: auto;
   }
 
   .note-list-panel {
@@ -784,13 +792,13 @@ onMounted(() => {
     /* 这一页没有全局 border-box，不显式声明的话 padding 会加到 100% 之外，
        面板比容器宽 24px，右侧内容被 .main-container 裁掉 */
     box-sizing: border-box;
-    max-height: 42vh;
+    height: 28dvh; flex-shrink: 0;
     border-right: 0;
     border-bottom: 1px solid var(--cw-border);
   }
 
   .editor-panel {
-    min-height: 50vh;
+    min-height: 56dvh;
   }
 
   /* 编辑器工具栏在窄屏换行，避免固定宽输入框顶破容器 */
@@ -802,5 +810,12 @@ onMounted(() => {
   .title-input {
     width: 100%;
   }
+}
+.note-item.active { background: var(--cw-brand-soft); border-color: transparent; }
+.note-item-time { color: var(--cw-text-3); }
+.markdown-input :deep(textarea), .markdown-preview { padding: clamp(16px, 2.3vw, 40px); line-height: 1.8; }
+@media (max-width: 560px) {
+  .toolbar-actions { width: 100%; gap: 4px; flex-wrap: wrap; }
+  .toolbar-actions .el-button { margin-left: 4px; }
 }
 </style>

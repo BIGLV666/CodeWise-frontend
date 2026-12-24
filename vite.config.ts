@@ -5,6 +5,11 @@ import AutoImport from 'unplugin-auto-import/vite'
 import Components from 'unplugin-vue-components/vite'
 import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
 
+// 默认使用本地网关。只有显式选择联调预览时才连接项目线上环境。
+const gateway = process.env.CODEWISE_LIVE_PREVIEW === '1'
+  ? 'https://oj.biglv.asia'
+  : 'http://localhost:8082'
+
 export default defineConfig({
   plugins: [
     vue(),
@@ -35,13 +40,17 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: {
+      '/agentapi': process.env.CODEWISE_LIVE_PREVIEW === '1'
+        ? { target: gateway, changeOrigin: true }
+        : { target: 'http://localhost:8000', changeOrigin: true, rewrite: path => path.replace(/^\/agentapi/, '') },
       '/api': {
-        target: 'http://localhost:8082',
+        target: gateway,
         changeOrigin: true,
         // rewrite: (path) => path.replace(/^\/api/, '')
       },
+      '/websocket': { target: gateway, ws: true, changeOrigin: true },
       '/uploads': {
-        target: 'http://localhost:8082',
+        target: gateway,
         changeOrigin: true,
       }
     }

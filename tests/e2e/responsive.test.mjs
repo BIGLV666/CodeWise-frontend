@@ -3,7 +3,7 @@ import { after, before, describe, test } from 'node:test'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
-import { startStubServer, resetFault } from './stub-server.mjs'
+import { startStubServer, resetFault, setFault } from './stub-server.mjs'
 import { launchChrome } from './cdp.mjs'
 
 /**
@@ -41,17 +41,19 @@ const ROUTES = [
   { path: '/favorites', expect: ['.app-navbar', '.main-container'] },
   { path: '/plan', expect: ['.app-navbar', '.main-container'] },
   { path: '/notes', expect: ['.app-navbar', '.main-container', '.editor-panel'] },
-  { path: '/review', expect: ['.navbar', '.review-shell'] },
+  { path: '/report', expect: ['.app-navbar', '.report'] },
+  { path: '/coach', expect: ['.app-navbar', '.coach-panel'] },
+  { path: '/review', expect: ['.app-navbar', '.review-shell'] },
   { path: '/inbox', expect: ['.app-navbar', '.inbox-page'] },
-  { path: '/discuss', expect: ['.navbar', '.discussion-shell'] },
-  { path: '/profile', expect: ['.navbar', '.profile-shell'] },
+  { path: '/discuss', expect: ['.app-navbar', '.discussion-shell'] },
+  { path: '/profile', expect: ['.app-navbar', '.profile-shell'] },
   { path: '/agent', expect: ['.app-navbar', '.agent-shell'] },
   {
     path: '/questiondetailview?questionId=1&from=/home',
     expect: ['.question-detail', '.main-container'],
   },
-  { path: '/discuss/create', expect: ['.navbar', '.compose-shell'] },
-  { path: '/discuss/2001', expect: ['.navbar', '.page-shell'] },
+  { path: '/discuss/create', expect: ['.app-navbar', '.compose-shell'] },
+  { path: '/discuss/2001', expect: ['.app-navbar', '.page-shell'] },
   { path: '/questions/function-test-generator?questionId=1', expect: ['.page-content'] },
   { path: '/content-render?type=POST&id=2001', expect: ['.content-render-view'] },
   { path: '/admin/container-pool', expect: ['.admin-layout', '.admin-main'] },
@@ -67,6 +69,7 @@ const ROUTES = [
 
 /** 未登录页面：不能带 token 访问，否则路由守卫会把已登录用户弹回 /home。 */
 const GUEST_ROUTES = [
+  { path: '/', expect: ['.welcome', '.hero'] },
   { path: '/login', expect: ['.auth-shell'] },
   { path: '/register', expect: ['.register-container'] },
   { path: '/forgot-password', expect: ['.auth-shell'] },
@@ -149,6 +152,74 @@ describe('响应式：路由 × 视口矩阵', { concurrency: false }, () => {
     await server?.close()
   })
 
+  test('访客用自己的反例验算，答错只提示，答对可带着演算记录复盘', async () => {
+    const { session } = guestPage
+    await session.setViewport(375, 812, { mobile: true })
+    await session.navigate(server.url + '/coach?mode=practice')
+    await session.waitForSettled({ selector: '.lab input' })
+    const enter = value => session.evaluate(`(() => {
+      const el = document.querySelector('.lab input')
+      el.value = ${JSON.stringify(value)}
+      el.dispatchEvent(new Event('input'))
+      el.form.requestSubmit()
+    })()`)
+    await enter('49')
+    await enter('02')
+    assert.equal(await session.evaluate("!!document.querySelector('.lab .hint') && !document.querySelector('.lab .success')"), true)
+    await enter('20')
+    await session.evaluate("document.querySelector('.lab .actions .primary').click()")
+    const draft = await session.evaluate("document.querySelector('.composer textarea').value")
+    assert.match(draft, /49 ÷ 7/)
+    assert.match(draft, /001/)
+    assert.equal(await session.evaluate("document.querySelector('.composer').innerText.includes('问 CodeWise')"), false)
+  })
+
+  test('站内复盘独立开会话，服务中断保留草稿，重试和追问正常', async () => {
+    const { session } = userPage
+    await session.setViewport(375, 812, { mobile: true })
+    await session.navigate(server.url + '/coach')
+    await session.waitForSettled({ selector: '.starters' })
+    const click = selector => session.evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`)
+    await click('.starters button')
+    await click('.composer .primary')
+    await session.waitForSettled({ selector: '.embedded select' })
+    assert.equal(await session.evaluate("localStorage.getItem('agentConversationId')"), null)
+    const draft = await session.evaluate("document.querySelector('.embedded textarea').value")
+    assert.match(draft, /定位错误/)
+    try {
+      setFault({ mode: '500', match: /agent\/stream$/ })
+      await click('.embedded .send-btn')
+      await session.waitForSettled({ selector: '.embedded .send-btn:enabled' })
+      assert.equal(await session.evaluate("document.querySelector('.embedded textarea').value"), draft)
+    } finally { resetFault() }
+    await click('.embedded .send-btn')
+    await session.waitForSettled({ selector: '.embedded .assistant-body' })
+    assert.equal(await session.evaluate("localStorage.getItem('agentConversationId')"), '9')
+    await session.evaluate("const input = document.querySelector('.embedded textarea'); input.value = '为什么？'; input.dispatchEvent(new Event('input'))")
+    await click('.embedded .send-btn')
+    await session.waitForSettled({ selector: '.embedded .send-btn:disabled' })
+    assert.equal(await session.evaluate("document.querySelectorAll('.embedded .assistant-body').length"), 2)
+    assert.ok((await session.evaluate(rectProbe('.embedded .composer-card'))).right <= 376)
+    await click('.embedded .back')
+    assert.equal(await session.evaluate("document.querySelector('.composer textarea').value"), draft)
+  })
+
+  test('模型配置无法读取时，能返回复盘做反例练习', async () => {
+    const { session } = userPage
+    await session.navigate(server.url + '/coach')
+    await session.waitForSettled({ selector: '.starters' })
+    try {
+      setFault({ mode: '500', match: /ai\/configs$/ })
+      await session.evaluate("document.querySelector('.starters button').click()")
+      await session.evaluate("document.querySelector('.composer .primary').click()")
+      await session.waitForSettled({ selector: '.embedded .welcome-state a' })
+      assert.equal(await session.evaluate("document.querySelector('.embedded .send-btn').disabled"), true)
+      await session.evaluate("document.querySelector('.embedded .back').click()")
+      await session.evaluate("document.querySelector('.starters button:last-child').click()")
+      assert.ok(await session.evaluate("document.querySelector('.lab').offsetHeight > 0"))
+    } finally { resetFault() }
+  })
+
   for (const viewport of VIEWPORTS) {
     for (const route of [...ROUTES, ...GUEST_ROUTES]) {
       const isGuest = GUEST_ROUTES.includes(route)
@@ -224,7 +295,7 @@ const DRAWER_CASES = [
   { path: '/plan', drawer: '.plan-sidebar', navSelector: '.plan-list', toggle: SIDEBAR_TOGGLE },
   { path: '/notes', drawer: '.folder-panel', navSelector: '.folder-list', toggle: SIDEBAR_TOGGLE },
   { path: '/agent', drawer: '.agent-sidebar', navSelector: '.new-session', toggle: SIDEBAR_TOGGLE },
-  // 复习/个人主页/讨论三页用的是各自的顶部导航，抽屉里装的是站点导航
+  // 共用导航在不同的页面操作区都能打开。
   { path: '/review', drawer: '.nav-menu', navSelector: '.nav-item', toggle: NAV_TOGGLE },
   { path: '/profile', drawer: '.nav-menu', navSelector: '.nav-item', toggle: NAV_TOGGLE },
   { path: '/discuss', drawer: '.nav-menu', navSelector: '.nav-item', toggle: NAV_TOGGLE },

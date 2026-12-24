@@ -1,7 +1,8 @@
 <template>
-  <div class="leetcode-clone">
+  <div class="library cw-studio">
     <AppNavBar active="home" show-search v-model:search="searchKeyword" @search="handleSearch" />
 
+    <CoachDrawer v-model="coachOpen" />
     <div class="main-container">
       <aside class="left-panel cw-offcanvas" :class="{ 'is-open': nav.open.value }">
         <section class="sidebar-section">
@@ -9,7 +10,6 @@
           <button class="menu-item active" type="button" @click="refreshQuestions">
             <el-icon><Collection /></el-icon>
             <span>全部题目</span>
-
           </button>
           <button class="menu-item" type="button" @click="openFavorites()">
             <el-icon><Star /></el-icon>
@@ -30,7 +30,7 @@
             type="button"
             @click="openFavorites(favorite.favoritesId)"
           >
-            <span class="dot orange"></span>
+            <span class="dot"></span>
             <span class="favorite-menu-name">{{ favorite.favoritesName || '未命名收藏夹' }}</span>
             <span class="badge">{{ favorite.questionIds?.length || 0 }}</span>
           </button>
@@ -56,9 +56,14 @@
       <main class="center-panel">
         <section class="home-overview">
           <div class="overview-copy">
-            <span class="eyebrow">题库训练 · {{ currentMonth }}</span>
-            <h1>今天从一道合适的题开始</h1>
-            <p>按难度、状态和关键词筛选题目；收藏常练题单，或者进入复习页按计划巩固薄弱点。</p>
+            <h1>题库</h1>
+            <p v-if="problemList.length">已加载 {{ problemList.length }} 题，其中 {{ solvedCount }} 题已通过</p>
+          </div>
+          <div class="actions">
+            <el-button :icon="MagicStick" round @click="coachOpen = true">学习教练</el-button>
+            <el-button v-if="nextProblem" type="primary" round :title="nextProblem.title" @click="goToDetail(nextProblem)">
+              {{ nextProblem.status === 2 ? '继续挑战' : '开始练习' }}
+            </el-button>
           </div>
         </section>
 
@@ -66,7 +71,6 @@
           <div class="content-header">
             <div class="header-left">
               <MobileNavToggle purpose="sidebar" :open="nav.open.value" :icon="Filter" label="打开筛选与收藏" @toggle="nav.toggle" />
-              <h2>题目列表</h2>
               <el-segmented
                 v-model="activeQuestionType"
                 :options="questionTypeOptions"
@@ -98,19 +102,24 @@
           <div ref="scrollContainer" class="table-wrapper" @scroll="handleScroll">
             <el-table
               :data="problemList"
-              stripe
               style="width: 100%"
               row-key="questionId"
               @row-click="goToDetail"
             >
+              <template #empty>
+                <span v-if="loading">正在加载题目…</span>
+                <el-button v-else-if="loadFailed" link type="primary" @click="refreshQuestions">加载失败，点击重试</el-button>
+                <span v-else>没有匹配的题目，试试调整筛选条件</span>
+              </template>
               <el-table-column prop="title" label="题目" :min-width="isPhone ? 150 : 240">
                 <template #default="{ row }">
                   <div class="problem-title" :data-question-id="row.questionId">
                     <span class="status-marker">
                       <el-icon v-if="row.status === 1" class="solved-check" title="已通过"><Check /></el-icon>
+                      <span v-else-if="row.status === 2" title="尝试过" class="attempted">◐</span>
                     </span>
                     <span class="problem-id">{{ row.questionId }}</span>
-                    <span class="problem-name">{{ row.title }}</span>
+                    <button class="problem-name" type="button" @click.stop="goToDetail(row)">{{ row.title }}</button>
                     <el-tag
                       v-for="tag in getQuestionTags(row.tags)"
                       :key="tag"
@@ -143,58 +152,21 @@
                 </template>
               </el-table-column>
             </el-table>
-
-            <div v-if="loading" class="loading-more">
+            <div v-if="loading && problemList.length" class="loading-more">
               <el-icon class="is-loading"><Loading /></el-icon>
               <span>加载中...</span>
             </div>
 
             <div v-if="!hasMore && problemList.length > 0" class="no-more">
-              已加载全部 {{ activeQuestionType === 'FUNCTION' ? problemList.length : (totalCount || problemList.length) }}
+              已加载全部 {{ problemList.length }}
               道{{ activeQuestionType === 'FUNCTION' ? '核心函数题' : '标准题' }}
             </div>
 
-            <div v-if="!loading && problemList.length === 0" class="empty-state">
-              <el-empty description="暂无题目" />
-            </div>
           </div>
         </section>
       </main>
 
       <aside class="right-panel">
-        <section class="stats-card favorites-card">
-          <div class="stats-header">
-            <span class="stats-title">我的收藏</span>
-            <el-button link size="small" class="view-all-btn" @click="openFavorites()">全部</el-button>
-          </div>
-
-          <div v-if="favoritesLoading" class="favorites-loading">
-            <el-icon class="is-loading"><Loading /></el-icon>
-            <span>加载收藏夹...</span>
-          </div>
-
-          <div v-else-if="homeFavorites.length === 0" class="favorites-empty">
-            暂无收藏夹
-          </div>
-
-          <div v-else class="favorites-list">
-            <button
-              v-for="favorite in homeFavorites"
-              :key="favorite.favoritesId"
-              type="button"
-              class="favorite-item"
-              @click="openFavorites(favorite.favoritesId)"
-            >
-              <span class="favorite-dot"></span>
-              <span class="favorite-main">
-                <span class="favorite-name">{{ favorite.favoritesName || '未命名收藏夹' }}</span>
-                <span class="favorite-desc">{{ getFavoriteDescription(favorite) }}</span>
-              </span>
-              <span class="favorite-count">{{ favorite.questionIds?.length || 0 }}</span>
-            </button>
-          </div>
-        </section>
-
         <section class="stats-card">
           <div class="stats-header">
             <span class="stats-title">每日进度</span>
@@ -220,26 +192,13 @@
               <span class="stat-value">{{ monthlySubmits }}</span>
             </div>
             <div class="stat-item">
-              <span class="stat-label">连续打卡</span>
+              <span class="stat-label">本月连续打卡</span>
               <span class="stat-value">{{ streakDays }} 天</span>
             </div>
           </div>
         </section>
 
-        <section class="stats-card quick-stats">
-          <div class="stat-row">
-            <span class="stat-label">已通过</span>
-            <span class="stat-value">{{ solvedCount }}</span>
-          </div>
-          <div class="stat-row">
-            <span class="stat-label">通过率</span>
-            <span class="stat-value">{{ overallAcceptance }}%</span>
-          </div>
-          <div class="stat-row">
-            <span class="stat-label">排名</span>
-            <span class="stat-value">#{{ rank }}</span>
-          </div>
-        </section>
+        <p class="stats-month">根据最近 30 次提交统计本月练习情况</p>
       </aside>
     </div>
 
@@ -249,7 +208,8 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { Collection, Star, Clock, Filter, Plus, Loading, Download, Check, Setting } from '@element-plus/icons-vue'
+import { Collection, Star, Clock, Filter, Plus, Loading, Download, Check, MagicStick } from '@element-plus/icons-vue'
+import CoachDrawer from '@/components/CoachDrawer.vue'
 import router from '@/router'
 import questionApi from '@/api/questionApi'
 import reviewApi from '@/api/reviewApi'
@@ -310,15 +270,13 @@ const problemList = ref<Question[]>([])
 const lastId = ref<number | null>(null)
 const hasMore = ref(true)
 const loading = ref(false)
-const totalCount = ref(0)
+const loadFailed = ref(false)
 const scrollContainer = ref<HTMLElement | null>(null)
 const homeFavorites = ref<FavoriteCollection[]>([])
 const favoritesLoading = ref(false)
 const calendarDays = ref<CalendarDay[]>([])
 const submitRecords = ref<SubmitRecord[]>([])
-const profileAvatar = ref(localStorage.getItem('avatarUrl') || '')
-const profileName = ref(localStorage.getItem('userName') || 'CW')
-const rank = ref(12345)
+const coachOpen = ref(false)
 let searchTimer: ReturnType<typeof window.setTimeout> | undefined
 
 const currentMonth = computed(() => {
@@ -332,11 +290,9 @@ const solvedCount = computed(() => {
   return problemList.value.filter((item) => item.status === 1).length
 })
 
-const overallAcceptance = computed(() => {
-  if (problemList.value.length === 0) return 0
-  const total = problemList.value.reduce((sum, item) => sum + normalizeRate(item.passRate), 0)
-  return Math.round((total / problemList.value.length) * 100)
-})
+const nextProblem = computed(() =>
+  problemList.value.find(q => q.status === 2) ?? problemList.value.find(q => q.status === 0)
+)
 
 const monthlySubmits = computed(() => {
   return calendarDays.value.filter((day) => day.hasSubmit).reduce((sum, day) => sum + day.count, 0)
@@ -421,10 +377,6 @@ const getQuestionTags = (tags?: string) => {
   return tags.split(/[,，]/).map((tag) => tag.trim()).filter(Boolean).slice(0, 2)
 }
 
-const getFavoriteDescription = (favorite: FavoriteCollection) => {
-  return favorite.favoritesContent || favorite.favoritesType || '收藏题单'
-}
-
 const isUnauthorizedError = (error: unknown) => (error as any)?.response?.status === 401
 
 const buildQuestionParams = (isRefresh: boolean) => {
@@ -451,19 +403,9 @@ const handleQuestionTypeChange = () => {
   localStorage.setItem('homeQuestionType', activeQuestionType.value)
   lastId.value = null
   hasMore.value = true
-  totalCount.value = 0
   problemList.value = []
   scrollContainer.value?.scrollTo({ top: 0 })
   loadQuestions(true)
-}
-
-const loadQuestionTotal = async () => {
-  try {
-    const res: any = await questionApi.getTotal()
-    totalCount.value = Number(unwrapData<number>(res, 0))
-  } catch (error) {
-    if (!isUnauthorizedError(error)) logWarn('加载题目总数失败:', error)
-  }
 }
 
 const loadQuestions = async (isRefresh = false) => {
@@ -472,6 +414,7 @@ const loadQuestions = async (isRefresh = false) => {
 
   const savedScrollTop = !isRefresh && scrollContainer.value ? scrollContainer.value.scrollTop : 0
   loading.value = true
+  loadFailed.value = false
 
   try {
     const res: any = await questionApi.cursorquestions(buildQuestionParams(isRefresh))
@@ -492,11 +435,9 @@ const loadQuestions = async (isRefresh = false) => {
 
     lastId.value = data.nextCursor ?? null
     hasMore.value = Boolean(data.hasNext)
-    if (data.total !== undefined && !totalCount.value) {
-      totalCount.value = Number(data.total)
-    }
   } catch (error) {
     if (!isUnauthorizedError(error)) {
+      loadFailed.value = true
       logWarn('加载题目失败:', error)
     }
   } finally {
@@ -546,8 +487,6 @@ const loadUserProfile = async () => {
       userId: user.userId !== undefined && user.userId !== null ? String(user.userId) : undefined,
     }
     userStore.updateUser(normalizedUser)
-    profileAvatar.value = normalizedUser.avatarUrl || ''
-    profileName.value = normalizedUser.nickName || normalizedUser.userName || localStorage.getItem('userName') || 'CW'
   } catch (error) {
     logWarn('加载用户资料失败:', error)
   }
@@ -687,7 +626,7 @@ const goReview = () => navigateTopLevel(router, '/review')
 const goLeetCodeImport = () => router.push('/admin/questions/import/leetcode')
 
 onMounted(async () => {
-  await Promise.all([loadQuestionTotal(), loadQuestions(true), loadHomeFavorites(), loadUserProfile(), loadSubmitStats()])
+  await Promise.all([loadQuestions(true), loadHomeFavorites(), loadUserProfile(), loadSubmitStats()])
   window.setTimeout(restoreScrollPosition, 30)
 })
 
@@ -703,10 +642,8 @@ onBeforeUnmount(() => {
   box-sizing: border-box;
 }
 
-.leetcode-clone {
+.library {
   height: 100vh; height: 100dvh;
-  /* dvh 让移动端浏览器地址栏收放时不再把底部内容顶出视口；不支持的浏览器沿用 100vh */
-  height: 100dvh;
   display: flex;
   flex-direction: column;
   background: var(--cw-bg-page);
@@ -715,130 +652,22 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 
-.navbar {
-  height: 58px;
-  padding: 0 28px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-shrink: 0;
-  background: rgba(255, 255, 255, 0.96);
-  border-bottom: 1px solid var(--cw-border);
-}
-
-.navbar-left,
-.navbar-right,
-.nav-menu {
-  display: flex;
-  align-items: center;
-}
-
-.navbar-left {
-  gap: 32px;
-}
-
-.navbar-right {
-  gap: 14px;
-}
-
-.logo,
-.nav-item,
-.menu-item {
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  font-family: inherit;
-}
-
-.logo {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--cw-text-1);
-  font-size: 18px;
-  font-weight: 700;
-}
-
-.logo-icon,
-.nav-item.active {
-  color: var(--cw-brand);
-}
-
-.logo-icon {
-  font-size: 22px;
-  font-weight: 800;
-}
-
-.nav-menu {
-  gap: 4px;
-}
-
-.nav-item {
-  padding: 7px 15px;
-  color: var(--cw-text-2);
-  border-radius: 6px;
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.nav-item:hover,
-.nav-item.active {
-  background: var(--cw-brand-soft);
-  color: var(--cw-brand);
-}
-
-.search-input {
-  width: 220px;
-}
-
-.search-input :deep(.el-input__wrapper) {
-  border-radius: 20px;
-  background: var(--cw-bg-page);
-}
-
-.avatar-entry {
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  background: transparent;
-  cursor: pointer;
-  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
-}
-
-.avatar-entry:hover {
-  border-color: var(--cw-brand);
-  box-shadow: 0 6px 14px rgba(255, 161, 22, 0.18);
-  transform: translateY(-1px);
-}
-
 .main-container {
-  width: min(1520px, calc(100% - 72px));
+  width: min(1470px, calc(100% - 64px));
   margin: 0 auto;
-  padding: 30px 0 36px;
+  padding: 28px 0;
   flex: 1;
   display: grid;
-  grid-template-columns: 272px minmax(0, 1fr) 320px;
-  gap: 24px;
+  grid-template-columns: 210px minmax(0, 1fr) 272px;
+  gap: 26px;
   overflow: hidden;
 }
-
-.left-panel,
-.right-panel,
-.home-overview,
-.question-panel {
-  background: #ffffff;
-  border: 1px solid var(--cw-border);
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.04);
-}
-
-.left-panel {
-  padding: 24px 18px;
-  overflow-y: auto;
-}
-
+.left-panel { overflow-y: auto; padding: 14px 8px; }
+.question-panel, .stats-card { background: white; border-radius: 20px; box-shadow: var(--cw-shadow-card); }
+.menu-item, .problem-name { cursor: pointer; border: 0; text-align: left; font: inherit; background: none; }
+.attempted { color: var(--cw-brand); }
+.actions { display: flex; align-items: center; }
+.actions .el-button { height: 38px; padding: 0 18px; }
 .sidebar-section {
   margin-bottom: 24px;
 }
@@ -858,7 +687,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 10px;
-  border-radius: 6px;
+  border-radius: 11px;
   color: var(--cw-text-2);
   font-size: 14px;
   text-align: left;
@@ -898,8 +727,7 @@ onBeforeUnmount(() => {
   font-size: 13px;
 }
 
-.dot,
-.favorite-dot {
+.dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -936,44 +764,9 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 
-.home-overview {
-  min-height: 176px;
-  padding: 34px 40px;
-  display: flex;
-  align-items: center;
-}
-
-.overview-copy {
-  max-width: 720px;
-}
-
-.eyebrow {
-  min-height: 26px;
-  padding: 0 10px;
-  display: inline-flex;
-  align-items: center;
-  border-radius: 999px;
-  background: var(--cw-brand-soft);
-  color: var(--cw-brand-dark);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.overview-copy h1 {
-  margin: 16px 0 10px;
-  color: var(--cw-text-1);
-  font-size: 30px;
-  line-height: 1.22;
-}
-
-.overview-copy p {
-  max-width: 680px;
-  margin: 0;
-  color: #666f7a;
-  font-size: 14px;
-  line-height: 1.75;
-}
-
+.home-overview { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.overview-copy h1 { margin: 0; font-size: 40px; line-height: 1.25; letter-spacing: -.045em; }
+.overview-copy p { font-size: 13px; margin: 6px 0 0; color: var(--cw-text-3); }
 .question-panel {
   min-height: 0;
   flex: 1;
@@ -998,14 +791,6 @@ onBeforeUnmount(() => {
   gap: 14px;
 }
 
-.header-left h2 {
-  margin: 0;
-  color: var(--cw-text-1);
-  font-size: 18px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
 .question-type-switch {
   --el-segmented-item-selected-bg-color: #ffffff;
   --el-segmented-item-selected-color: var(--cw-brand-dark);
@@ -1018,14 +803,6 @@ onBeforeUnmount(() => {
   min-height: 28px;
   padding: 0 11px;
   font-size: 12px;
-}
-
-.total-count {
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: var(--cw-bg-page);
-  color: var(--cw-text-3);
-  font-size: 13px;
 }
 
 .filter-select {
@@ -1095,11 +872,12 @@ onBeforeUnmount(() => {
 
 .problem-id {
   min-width: 42px;
-  color: #98a1ad;
+  color: var(--cw-text-3);
   font-size: 13px;
 }
 
 .problem-name {
+  min-width: 0;
   color: var(--cw-text-1);
   font-weight: 600;
   overflow: hidden;
@@ -1114,9 +892,7 @@ onBeforeUnmount(() => {
   --el-tag-text-color: #777f89;
 }
 
-.loading-more,
-.favorites-loading,
-.favorites-empty {
+.loading-more {
   min-height: 72px;
   display: flex;
   align-items: center;
@@ -1131,10 +907,6 @@ onBeforeUnmount(() => {
   color: var(--cw-text-3);
   font-size: 13px;
   text-align: center;
-}
-
-.empty-state {
-  padding: 40px 0;
 }
 
 .right-panel {
@@ -1167,80 +939,8 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 
-.stats-month,
-.favorite-desc {
-  color: var(--cw-text-3);
-  font-size: 12px;
-}
-
-.view-all-btn {
-  height: auto;
-  padding: 0;
-  color: var(--cw-brand);
-  font-size: 12px;
-}
-
-.favorites-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.favorite-item {
-  width: 100%;
-  padding: 10px;
-  border: 1px solid var(--cw-bg-subtle);
-  border-radius: 8px;
-  background: var(--cw-bg-page);
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  text-align: left;
-  cursor: pointer;
-  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease, background 0.18s ease;
-}
-
-.favorite-item:hover {
-  background: var(--cw-brand-soft);
-  border-color: #ffe1b8;
-  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.08);
-  transform: translateY(-2px);
-}
-
-.favorite-main {
-  min-width: 0;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.favorite-name,
-.favorite-desc {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.favorite-name {
-  color: var(--cw-text-1);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.favorite-count {
-  min-width: 26px;
-  height: 22px;
-  border-radius: 999px;
-  background: var(--cw-brand-soft);
-  color: var(--cw-brand-dark);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 12px;
-  font-weight: 700;
-}
-
+.stats-month { color: var(--cw-text-3); font-size: 12px; }
+.right-panel > p { text-align: center; }
 .weekday-header,
 .calendar-grid {
   display: grid;
@@ -1309,120 +1009,39 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 
-.quick-stats .stat-row {
-  padding: 10px 0;
-  display: flex;
-  justify-content: space-between;
-  border-bottom: 1px solid var(--cw-border);
-}
-
-.quick-stats .stat-row:last-child {
-  border-bottom: 0;
-}
-
-.quick-stats .stat-label {
-  color: var(--cw-text-2);
-  font-size: 13px;
-}
-
-.quick-stats .stat-value {
-  color: var(--cw-text-1);
-  font-size: 14px;
-}
-
 :deep(.el-table) {
   --el-table-border-color: var(--cw-bg-subtle);
-  --el-table-header-bg-color: #f8f9fa;
+  --el-table-row-hover-bg-color: var(--cw-brand-soft);
+  --el-table-header-text-color: var(--cw-text-3);
+  --el-table-header-bg-color: white;
   font-size: 14px;
 }
-
-:deep(.el-table .cell) {
-  padding: 8px 10px;
-}
-
-:deep(.el-table th.el-table__cell) {
-  background-color: #f8f9fa;
-  color: #5f6872;
-  font-weight: 600;
-}
-
-:deep(.el-table td.el-table__cell) {
-  padding: 14px 0;
-}
-
-:deep(.el-table tbody tr) {
-  transition: transform 0.18s ease;
-}
-
-:deep(.el-table tbody tr:hover) {
-  cursor: pointer;
-  transform: translateY(-1px);
-}
-
-:deep(.el-table tbody tr:hover td.el-table__cell) {
-  background: var(--cw-brand-soft) !important;
-  box-shadow: 0 8px 16px rgba(15, 23, 42, 0.05);
-}
-
-:deep(.el-table tbody tr:hover .problem-name) {
-  color: var(--cw-brand);
-}
-
-:deep(.el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell) {
-  background-color: var(--cw-bg-page);
-}
-
+:deep(.el-table th.el-table__cell) { font-size: 12px; font-weight: 500; }
+:deep(.el-table td.el-table__cell) { padding: 15px 0; }
+:deep(.el-table tbody tr) { cursor: pointer; }
+:deep(.el-table tbody tr:hover .problem-name) { color: var(--cw-brand); }
+:deep(.el-table .el-tag) { border: none; border-radius: 7px; }
+:deep(.el-select__wrapper) { border-radius: 10px; min-height: 32px; }
 @media (max-width: 1280px) {
-  .main-container {
-    width: min(1180px, calc(100% - 42px));
-    grid-template-columns: 272px minmax(0, 1fr);
-  }
-
-  .right-panel {
-    display: none;
-  }
+  .main-container { width: calc(100% - 40px); grid-template-columns: 192px minmax(0,1fr); gap: 18px; }
+  .right-panel { display: none; }
 }
-
+@media (max-width: 1024px) {
+  .question-tag { display: none; }
+  .main-container { grid-template-columns: 166px minmax(0,1fr); gap: 12px; }
+}
 @media (max-width: 768px) {
-  /* 左栏（筛选/收藏/复习入口）不再是"窄屏隐藏"，而是转成 .cw-offcanvas 抽屉，
-   * 由 .content-header 里的汉堡按钮开合，所以这里不再声明 display: none。 */
-  .main-container {
-    width: calc(100% - 28px);
-    padding-top: 16px;
-    grid-template-columns: 1fr;
-  }
-
-  .search-input {
-    width: 140px;
-  }
-
-  .home-overview {
-    min-height: auto;
-    padding: 22px 18px;
-  }
-
-  .overview-copy h1 {
-    font-size: 24px;
-  }
-
-  .content-header {
-    align-items: flex-start;
-    gap: 12px;
-    flex-direction: column;
-  }
-
-  .header-left {
-    width: 100%;
-    flex-wrap: wrap;
-  }
-
-  .question-type-switch {
-    max-width: 100%;
-  }
-
-  .header-right {
-    width: 100%;
-    justify-content: space-between;
-  }
+  .main-container { width: calc(100% - 24px); grid-template-columns: minmax(0, 1fr); padding: 16px 0; }
+  .left-panel { background: white; padding: 24px 16px; }
+  .center-panel { gap: 16px; }
+  .home-overview { padding: 0 5px; flex-wrap: wrap; }
+  .overview-copy h1 { font-size: 30px; }
+  .overview-copy p { display: none; }
+  .actions .el-button { padding: 0 12px; }
+  .content-header { min-height: auto; padding: 12px; gap: 10px; flex-wrap: wrap; }
+  .header-left { gap: 4px; }
+  .filter-select { width: 88px; }
+  .question-type-switch :deep(.el-segmented__item) { padding: 0 7px; }
+  .problem-title { gap: 4px; }
 }
 </style>

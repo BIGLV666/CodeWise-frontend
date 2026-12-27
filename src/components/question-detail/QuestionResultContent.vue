@@ -12,30 +12,28 @@
           <CircleClose />
         </el-icon>
         <span class="status-text">{{ statusText }}</span>
-        <span v-if="judgeResult.timeUsed !== null" class="status-metric">{{ judgeResult.timeUsed }}ms</span>
-        <span v-if="judgeResult.memoryUsed !== null" class="status-metric">{{ formatMemory(judgeResult.memoryUsed) }}MB</span>
+        <span v-if="judgeResult.timeUsed != null" class="status-metric">{{ judgeResult.timeUsed }}ms</span>
+        <span v-if="judgeResult.memoryUsed != null" class="status-metric">{{ formatMemory(judgeResult.memoryUsed) }}MB</span>
       </div>
       <el-button size="small" text @click="$emit('clear-result')">关闭</el-button>
     </div>
 
     <div v-if="judgeResult.submitStatus === 'AC'" class="result-content ac-content">
-      <el-result icon="success" title="Accepted" sub-title="恭喜通过">
-        <template #extra>
-          <span>耗时: {{ judgeResult.timeUsed }}ms | 内存: {{ formatMemory(judgeResult.memoryUsed) }}MB</span>
-        </template>
-      </el-result>
+      <el-result icon="success" title="Accepted" sub-title="恭喜通过" />
     </div>
 
     <div v-else-if="judgeResult.submitStatus === 'PENDING'" class="result-content">
-      <el-result icon="info" title="判题中..." sub-title="请稍候">
+      <el-result icon="info" :title="delayed ? '暂未收到判题结果' : '判题中…'"
+        :sub-title="delayed ? '可重新查询本次提交，或稍后查看提交记录。' : '正在等待 CodeWise 回执'">
         <template #extra>
-          <el-progress :percentage="judgeProgress" :stroke-width="8" />
+          <el-button v-if="delayed" round :loading="checking" @click="$emit('refresh-result')">重新查询</el-button>
+          <el-progress v-else indeterminate :percentage="45" :show-text="false" :stroke-width="6" />
         </template>
       </el-result>
     </div>
 
     <div v-else class="result-content error-content">
-      <div class="error-section">
+      <div v-if="judgeResult.error" class="error-section">
         <div class="error-title">错误信息</div>
         <el-alert :title="judgeResult.error || '未知错误'" type="error" show-icon :closable="false" />
       </div>
@@ -43,7 +41,7 @@
         <div class="log-title">完整日志</div>
         <pre class="log-content">{{ judgeResult.log }}</pre>
       </div>
-      <div class="sample-section">
+      <div v-if="parsedTestData.input || parsedTestData.actual || parsedTestData.expected" class="sample-section">
         <div class="sample-title">失败测试点</div>
         <el-card shadow="hover" class="sample-card input-card">
           <template #header>
@@ -149,7 +147,11 @@
   </div>
 
   <div v-else class="result-placeholder">
-    <el-empty description="提交代码或点击左侧用例查看详情" :image-size="80" />
+    <div class="waiting">
+      <strong>运行结果</strong>
+      <p>调试用例或提交代码后，在这里查看结果。</p>
+      <kbd class="cw-hide-phone">Ctrl / ⌘ + Enter 提交</kbd>
+    </div>
   </div>
 </template>
 
@@ -158,16 +160,18 @@ import { CircleCheck, CircleClose, Loading } from '@element-plus/icons-vue'
 import type { DebugTestCase, JudgeResultDTO, ParsedTestData } from '@/types/QuestionDetail'
 
 defineProps<{
+  delayed: boolean
+  checking: boolean
   judgeResult: JudgeResultDTO | null
   judgeResultClass: string
   statusText: string
-  judgeProgress: number
   parsedTestData: ParsedTestData
   allTestCases: any[]
   selectedTestCase: DebugTestCase | null
 }>()
 
 defineEmits<{
+  (event: 'refresh-result'): void
   (event: 'clear-result'): void
   (event: 'copy-text', value: any): void
   (event: 'clear-selected-testcase'): void
@@ -409,6 +413,10 @@ const formatMemory = (value?: number | null) => {
   border-radius: 2px;
 }
 
+.waiting { text-align: center; color: var(--cw-text-3); font-size: 13px; }
+.waiting strong { font-size: 17px; color: var(--cw-text-1); }
+.waiting p { margin: 6px 0 14px; }
+.waiting kbd { padding: 5px 9px; background: var(--cw-bg-page); border-radius: 6px; font: inherit; }
 .result-placeholder {
   flex: 1;
   display: flex;

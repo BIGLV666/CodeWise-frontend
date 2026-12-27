@@ -77,3 +77,47 @@
   /* 页面左右留白：手机档在 responsive.css 里收窄 */
   --cw-page-gutter: 28px;
 }
+
+/* 学生端，包括挂载在 body 下的弹窗和下拉框。管理后台沿用原主题。 */
+:root:has(#app > .cw-studio),
+.cw-studio {
+  --cw-brand: #0669d7;
+  --cw-brand-dark: #0058b8;
+  --cw-brand-deep: #004b9a;
+  --cw-brand-soft: #edf5ff;
+  --cw-brand-border: #c7e2ff;
+  --cw-accent-ai: #0669d7;
+  --cw-accent-ai-soft: #edf5ff;
+  --cw-text-1: #171719;
+  --cw-text-2: #414145;
+  --cw-text-3: #68686e;
+  --cw-bg-page: #f5f5f7;
+  --cw-bg-subtle: #f0f0f3;
+  --cw-border: #e6e6eb;
+  --cw-border-strong: #d2d2d7;
+  --cw-success: #138346;
+  --cw-text-faint: #a3a3ab;
+  --cw-shadow-pop: 0 12px 40px rgba(0,0,0,.09);
+  --el-border-radius-base: 12px;
+  --el-border-radius-small: 9px;
+  --el-border-color: var(--cw-border-strong);
+  --el-border-color-light: var(--cw-border);
+  --el-text-color-secondary: var(--cw-text-3);
+  --el-fill-color-light: var(--cw-bg-page);
+  --el-color-success: var(--cw-success);
+  --cw-radius: 12px;
+  --cw-radius-lg: 20px;
+  --cw-shadow-card: 0 2px 8px #00000004, 0 0 0 1px #00000006;
+  --el-color-primary: var(--cw-brand);
+  --el-color-primary-dark-2: var(--cw-brand-dark);
+  --el-color-primary-light-3: #2580e7;
+  --el-color-primary-light-5: #65a8ef;
+  --el-color-primary-light-7: #a9d1ff;
+  --el-color-primary-light-8: var(--cw-brand-border);
+  --el-color-primary-light-9: var(--cw-brand-soft);
+  --el-text-color-primary: var(--cw-text-1);
+  --el-text-color-regular: var(--cw-text-2);
+  --el-font-family: var(--cw-font-sans);
+  font-family: var(--cw-font-sans);
+  color: var(--cw-text-1);
+}

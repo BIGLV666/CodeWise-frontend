@@ -20,7 +20,7 @@
         <el-option label="中等" value="Medium" />
         <el-option label="困难" value="Hard" />
       </el-select>
-      <el-button :icon="Sort" @click="$emit('toggle-sort')" />
+      <el-button aria-label="切换题目排序" :icon="Sort" @click="$emit('toggle-sort')" />
     </div>
 
     <el-card class="problem-card" shadow="never">
@@ -162,12 +162,12 @@ const getStatusClass = (status: number) => {
 
 .problem-search {
   flex: 1;
-  min-width: 180px;
+  min-width: 90px;
 }
 
 .problem-search :deep(.el-input__wrapper) {
   border-radius: 20px;
-  background: var(--cw-bg-page);
+  background: white;
 }
 
 .difficulty-select {
@@ -176,7 +176,8 @@ const getStatusClass = (status: number) => {
 
 .problem-card {
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: 20px;
+  box-shadow: var(--cw-shadow-card);
   border-color: var(--cw-border);
 }
 

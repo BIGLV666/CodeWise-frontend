@@ -1,11 +1,13 @@
 <template>
-  <div class="auth-page">
+  <div class="auth-page cw-studio account-screen">
+    <header class="brand-bar">
+      <RouterLink to="/"><BrandLogo :size="26" /></RouterLink>
+      <RouterLink to="/login">返回登录</RouterLink>
+    </header>
     <main class="auth-shell">
       <section class="panel">
-        <div class="brand-row"><BrandLogo :size="36" /></div>
 
         <div class="panel-heading">
-          <span class="eyebrow">ACCOUNT RECOVERY</span>
           <h1>找回密码</h1>
           <p>通过注册邮箱验证身份后设置新密码。</p>
         </div>
@@ -250,73 +252,16 @@ function backToEmail() {
 </script>
 
 <style scoped>
-.auth-page {
-  --ink: var(--cw-text-1);
-  --muted: #68707b;
-  --accent: var(--cw-brand);
-  min-height: 100vh; min-height: 100dvh;
-  min-height: 100dvh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--ink);
-  background-color: var(--cw-bg-subtle);
-  background-image: linear-gradient(rgba(32,33,36,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(32,33,36,.045) 1px, transparent 1px);
-  background-size: 28px 28px;
-  font-family: var(--cw-font-sans);
-}
-
-.auth-shell {
-  width: min(460px, calc(100% - 40px));
-  padding: 32px 0;
-}
-
-.panel {
-  padding: 40px 36px;
-  border: 1px solid rgba(255,255,255,.72);
-  border-radius: 10px;
-  background: rgba(255,255,255,.72);
-  backdrop-filter: blur(18px) saturate(120%);
-  -webkit-backdrop-filter: blur(18px) saturate(120%);
-  box-shadow: 0 24px 70px rgba(37,43,51,.14);
-}
-
-.brand-row { margin-bottom: 28px; display: flex; align-items: center; }
-.eyebrow { display: block; margin-bottom: 10px; color: var(--cw-brand-dark); font-size: 11px; font-weight: 750; }
-.panel-heading h1 { margin: 0; font-size: 26px; line-height: 1.25; font-weight: 740; }
-.panel-heading p { margin: 10px 0 0; color: var(--muted); font-size: 14px; }
-
-.steps { margin: 28px 0 24px; }
-
-.auth-form :deep(.el-form-item) { margin-bottom: 20px; }
-.auth-form :deep(.el-form-item__label) { padding-bottom: 7px; color: var(--cw-text-2); font-size: 13px; font-weight: 650; }
-.auth-form :deep(.el-input__wrapper) { min-height: 46px; border-radius: 6px; background: rgba(255,255,255,.72); box-shadow: 0 0 0 1px rgba(32,33,36,.16) inset; transition: box-shadow .18s ease, background-color .18s ease; }
-.auth-form :deep(.el-input__wrapper:hover) { box-shadow: 0 0 0 1px rgba(32,33,36,.3) inset; }
-.auth-form :deep(.el-input__wrapper.is-focus) { background: #fff; box-shadow: 0 0 0 1px var(--accent) inset, 0 0 0 3px rgba(245,166,35,.13); }
-
+.panel-heading p, .footer-row, .legal-row { color: var(--cw-text-3); text-align: center; }
+.panel-heading p { margin: -12px 0 26px; }
+.steps { margin: 24px 0; }
+.steps :deep(.el-step__title) { font-size: 14px; }
 .code-row { display: flex; gap: 10px; width: 100%; }
 .code-row .el-input { flex: 1; min-width: 0; }
-.code-button { min-width: 104px; height: 46px; border-radius: 6px; }
-
-.primary-button { width: 100%; height: 46px; border-radius: 6px; border-color: var(--ink); background: var(--ink); color: #fff; font-size: 14px; font-weight: 700; }
-.primary-button:hover, .primary-button:focus { border-color: #34363a; background: #34363a; }
-
-.text-action { padding: 0; border: 0; background: transparent; color: var(--cw-brand-deep); font: inherit; font-size: 13px; cursor: pointer; }
-.text-action:hover { color: var(--cw-brand-deep); text-decoration: underline; }
-.text-action.strong { font-weight: 700; }
-.back-action { display: block; margin: 16px auto 0; }
-
-.footer-row { margin: 24px 0 0; color: var(--muted); font-size: 13px; text-align: center; }
-
-.legal-row { margin: 10px 0 0; color: var(--cw-text-3); font-size: 12px; text-align: center; }
-.legal-row .text-action { font-size: 12px; color: var(--cw-text-3); }
-.legal-row .text-action:hover { color: var(--cw-brand-deep); }
-.legal-sep { margin: 0 6px; color: var(--cw-text-faint); }
-
-@media (max-width: 768px) {
-  .panel { padding: 32px 24px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition-duration: .01ms !important; }
-}
+.text-action { padding: 0; border: none; background: none; color: var(--cw-brand); font: inherit; cursor: pointer; }
+.text-action:hover { text-decoration: underline; }
+.back-action { display: block; margin: 18px auto; }
+.footer-row { margin-top: 28px; }
+.legal-row, .legal-row button { font-size: 12px; color: var(--cw-text-3); }
+.legal-sep { margin: 0 5px; }
 </style>

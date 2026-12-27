@@ -4,7 +4,7 @@ export interface SampleCase {
 }
 
 export interface JudgeResultDTO {
-  submissionId?: number
+  submissionId?: number | string
   language?: string
   code?: string
   submitStatus: 'AC' | 'WA' | 'TLE' | 'RE' | 'CE' | 'OLE' | 'MLE' | 'PE' | 'PENDING' | string
@@ -45,4 +45,24 @@ export interface ParsedTestData {
   input: string
   expected: string
   actual: string
+}
+
+export interface SubmissionRecord {
+  submitRecordId: number | string
+  questionId: number | string
+  userId: number | string
+  judgeStatus: string
+  submitStatus?: string
+  language: string
+  submitContent: string
+  timeUsed?: number
+  memoryUsed?: number
+}
+
+export interface SubmissionReview {
+  id: string
+  title: string
+  language: string
+  code: string
+  status: string
 }

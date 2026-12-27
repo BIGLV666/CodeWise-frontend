@@ -1,41 +1,29 @@
 <template>
-	<div class="register-container">
-		<!-- 背景装饰 -->
-		<div class="bg-decoration">
-			<div class="circle circle-1"></div>
-			<div class="circle circle-2"></div>
-			<div class="circle circle-3"></div>
-		</div>
-
-		<!-- 注册卡片 -->
-		<el-card class="register-card" shadow="hover">
-			<!-- Logo 和标题 -->
-			<div class="register-header">
-				<div class="logo">
-					<BrandLogo :size="40" />
-				</div>
-				<h2>创建账号</h2>
-				<p class="subtitle">开始你的编程之旅</p>
-			</div>
-
-			<!-- 注册表单 -->
-			<el-form ref="registerFormRef" :model="registerForm" :rules="registerRules" label-width="80px" size="large"
+	<div class="register-container cw-studio account-screen">
+    <header class="brand-bar">
+      <RouterLink to="/"><BrandLogo :size="26" /></RouterLink>
+      <RouterLink to="/login">返回登录</RouterLink>
+    </header>
+    <main class="auth-shell">
+      <section class="panel">
+        <h1>创建 CodeWise 账号</h1>
+        <el-form ref="registerFormRef" :model="registerForm" :rules="registerRules" label-position="top" size="large"
 				class="register-form">
 				<!-- 用户名 -->
 				<el-form-item label="用户名" prop="username">
-					<el-input v-model="registerForm.username" placeholder="请设置用户名（4-16位字母或数字）" prefix-icon="User"
+					<el-input v-model="registerForm.username" placeholder="请设置用户名（4-16位字母或数字）" :prefix-icon="User"
 						clearable />
 				</el-form-item>
 
 				<!-- 邮箱 -->
 				<el-form-item label="邮箱" prop="email">
-					<el-input v-model="registerForm.email" maxlength="254" placeholder="请输入邮箱地址" prefix-icon="Message" clearable />
+					<el-input v-model="registerForm.email" maxlength="254" placeholder="请输入邮箱地址" :prefix-icon="Message" clearable />
 				</el-form-item>
 
 				<!-- 密码 -->
 				<el-form-item label="密码" prop="password">
 					<el-input v-model="registerForm.password" type="password" placeholder="请设置密码（6-20位）"
-						prefix-icon="Lock" show-password clearable />
+						:prefix-icon="Lock" show-password clearable />
 					<!-- 密码强度指示器 -->
 					<div class="password-strength" v-if="registerForm.password">
 						<el-progress :percentage="passwordStrength.score" :color="passwordStrength.color"
@@ -49,13 +37,13 @@
 				<!-- 确认密码 -->
 				<el-form-item label="确认密码" prop="confirmPassword">
 					<el-input v-model="registerForm.confirmPassword" type="password" placeholder="请再次输入密码"
-						prefix-icon="Lock" show-password clearable />
+						:prefix-icon="Lock" show-password clearable />
 				</el-form-item>
 
 				<!-- 验证码 -->
 				<el-form-item label="验证码" prop="captcha">
 					<div class="captcha-wrapper">
-						<el-input v-model="registerForm.captcha" placeholder="请输入验证码" prefix-icon="Key" clearable
+						<el-input v-model="registerForm.captcha" placeholder="请输入验证码" :prefix-icon="Key" clearable
 							style="flex: 1;" />
 						<el-button type="primary" :disabled="isCaptchaDisabled" @click="sendCaptcha"
 							class="captcha-btn">
@@ -84,37 +72,38 @@
 
 				<!-- 跳转登录 -->
 
-				<div class="register-footer" style="display: flex; justify-content: space-between; width: 100%;">
+				<div class="register-footer">
 					<span>已有账号？<el-link type="primary" @click="goToLogin">立即登录</el-link></span>
 					<el-link type="primary" @click="showResetDialog">忘记密码</el-link>
 				</div>
 
 			</el-form>
-		</el-card>
+		  </section>
+    </main>
 
 		<!-- 平台声明弹窗：注册页与登录/忘记密码/个人主页共用同一份正文 -->
 		<LegalDocDialog v-model="legalDialogVisible" :doc="legalDialogDoc" />
 		
 
 		<!-- 忘记密码对话框 -->
-		<el-dialog v-model="resetDialogVisible" title="找回密码" width="460px" :before-close="handleResetDialogClose">
-			<el-form ref="resetFormRef" :model="resetForm" :rules="resetRules" label-width="80px" size="large">
+		<el-dialog v-model="resetDialogVisible" title="找回密码" width="min(460px, 92vw)" :before-close="handleResetDialogClose">
+			<el-form ref="resetFormRef" :model="resetForm" :rules="resetRules" label-position="top" size="large">
 				<el-form-item label="邮箱" prop="email">
-					<el-input v-model="resetForm.email" maxlength="254" placeholder="请输入注册时使用的邮箱" prefix-icon="Message" clearable />
+					<el-input v-model="resetForm.email" maxlength="254" placeholder="请输入注册时使用的邮箱" :prefix-icon="Message" clearable />
 				</el-form-item>
 				<el-form-item label="验证码" prop="captcha">
 					<div class="captcha-wrapper">
-						<el-input v-model="resetForm.captcha" placeholder="请输入验证码" prefix-icon="Key" clearable style="flex: 1;" />
+						<el-input v-model="resetForm.captcha" placeholder="请输入验证码" :prefix-icon="Key" clearable style="flex: 1;" />
 						<el-button type="primary" :disabled="isResetCaptchaDisabled" @click="sendResetCaptcha" class="captcha-btn">
 							{{ resetCaptchaButtonText }}
 						</el-button>
 					</div>
 				</el-form-item>
 				<el-form-item label="新密码" prop="password">
-					<el-input v-model="resetForm.password" type="password" placeholder="请设置新密码（6-20位）" prefix-icon="Lock" show-password clearable />
+					<el-input v-model="resetForm.password" type="password" placeholder="请设置新密码（6-20位）" :prefix-icon="Lock" show-password clearable />
 				</el-form-item>
 				<el-form-item label="确认密码" prop="confirmPassword">
-					<el-input v-model="resetForm.confirmPassword" type="password" placeholder="请再次输入新密码" prefix-icon="Lock" show-password clearable />
+					<el-input v-model="resetForm.confirmPassword" type="password" placeholder="请再次输入新密码" :prefix-icon="Lock" show-password clearable />
 				</el-form-item>
 			</el-form>
 			<template #footer>
@@ -130,7 +119,7 @@
 import { ref, reactive, computed, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { User, Message, Phone, Lock, Key } from '@element-plus/icons-vue'
+import { User, Message, Lock, Key } from '@element-plus/icons-vue'
 import type { FormInstance, FormRules } from 'element-plus'
 import userApi from '@/api/userApi'
 import LegalDocDialog from '@/components/legal/LegalDocDialog.vue'
@@ -478,217 +467,14 @@ const goToLogin = () => {
 </script>
 
 <style scoped>
-/* ====== 容器 ====== */
-.register-container {
-	min-height: 100vh; min-height: 100dvh;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	background: linear-gradient(135deg, #e8f0fe 0%, #d4e4f7 100%);
-	padding: 20px;
-	position: relative;
-	overflow: hidden;
-}
-
-/* ====== 背景装饰 ====== */
-.bg-decoration {
-	position: absolute;
-	top: 0;
-	left: 0;
-	width: 100%;
-	height: 100%;
-	pointer-events: none;
-	overflow: hidden;
-}
-
-.circle {
-	position: absolute;
-	border-radius: 50%;
-	background: rgba(64, 158, 255, 0.08);
-}
-
-.circle-1 {
-	width: 400px;
-	height: 400px;
-	top: -100px;
-	right: -100px;
-}
-
-.circle-2 {
-	width: 300px;
-	height: 300px;
-	bottom: -50px;
-	left: -50px;
-}
-
-.circle-3 {
-	width: 200px;
-	height: 200px;
-	top: 50%;
-	left: 50%;
-	transform: translate(-50%, -50%);
-}
-
-/* ====== 注册卡片 ====== */
-.register-card {
-	width: 480px;
-	max-width: 100%;
-	border-radius: 16px;
-	position: relative;
-	z-index: 1;
-}
-
-.register-card :deep(.el-card__body) {
-	padding: 40px 36px 32px;
-}
-
-/* ====== 头部 ====== */
-.register-header {
-	text-align: center;
-	margin-bottom: 32px;
-}
-
-.logo {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	gap: 12px;
-	margin-bottom: 16px;
-}
-
-.logo-text {
-	font-size: 28px;
-	font-weight: 700;
-	background: linear-gradient(135deg, var(--cw-brand), var(--cw-success));
-	-webkit-background-clip: text;
-	-webkit-text-fill-color: transparent;
-	background-clip: text;
-}
-
-.register-header h2 {
-	font-size: 24px;
-	font-weight: 600;
-	color: var(--cw-text-1);
-	margin: 0 0 4px 0;
-}
-
-.register-header .subtitle {
-	font-size: 14px;
-	color: var(--cw-text-3);
-	margin: 0;
-}
-
-/* ====== 表单 ====== */
-.register-form {
-	margin-top: 8px;
-}
-
-.register-form :deep(.el-form-item) {
-	margin-bottom: 22px;
-}
-
-.register-form :deep(.el-input__wrapper) {
-	border-radius: 8px;
-	transition: all 0.3s;
-}
-
-.register-form :deep(.el-input__wrapper:hover) {
-	box-shadow: 0 0 0 1px var(--cw-brand);
-}
-
-.register-form :deep(.el-input__wrapper.is-focus) {
-	box-shadow: 0 0 0 2px rgba(64, 158, 255, 0.25);
-}
-
-/* ====== 密码强度 ====== */
-.password-strength {
-	display: flex;
-	align-items: center;
-	gap: 12px;
-	margin-top: 6px;
-}
-
-.password-strength .el-progress {
-	flex: 1;
-}
-
-.password-strength .strength-text {
-	font-size: 13px;
-	font-weight: 500;
-	min-width: 20px;
-}
-
-/* ====== 验证码 ====== */
-.captcha-wrapper {
-	display: flex;
-	gap: 12px;
-	width: 100%;
-}
-
-.captcha-btn {
-	flex-shrink: 0;
-	border-radius: 8px;
-	font-size: 14px;
-}
-
-/* ====== 协议勾选 ====== */
-.agree-row {
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: 2px;
-}
-
-.agree-joiner {
-	color: var(--cw-text-3);
-}
-
-/* ====== 注册按钮 ====== */
-.register-btn {
-	width: 100%;
-	border-radius: 8px;
-	height: 48px;
-	font-size: 16px;
-	font-weight: 500;
-}
-
-/* ====== 底部 ====== */
-.register-footer {
-	text-align: center;
-	font-size: 14px;
-	color: var(--cw-text-3);
-	margin-top: 8px;
-}
-
-.register-footer .el-link {
-	font-weight: 500;
-}
-
-/* ====== 响应式 ====== */
-@media (max-width: 560px) {
-	.register-card {
-		padding: 0;
-		box-shadow: none !important;
-	}
-
-	.register-card :deep(.el-card__body) {
-		padding: 24px 20px;
-	}
-
-	.captcha-wrapper {
-		flex-direction: column;
-	}
-
-	.captcha-btn {
-		width: 100%;
-	}
-
-	.logo-text {
-		font-size: 22px;
-	}
-
-	.register-header h2 {
-		font-size: 20px;
-	}
-}
+.password-strength { width: 100%; display: flex; gap: 12px; align-items: center; }
+.password-strength .el-progress { flex: 1; }
+.strength-text { font-size: 12px; }
+.captcha-wrapper, .register-footer, .agree-row { display: flex; align-items: center; width: 100%; }
+.captcha-wrapper { gap: 10px; }
+.captcha-wrapper .el-input { min-width: 0; }
+.agree-row { flex-wrap: wrap; line-height: 1.6; }
+.agree-row :deep(.el-checkbox__label), .agree-row .el-link { font-size: 13px; }
+.agree-joiner { color: var(--cw-text-3); }
+.register-footer { justify-content: space-between; color: var(--cw-text-3); font-size: 14px; }
 </style>

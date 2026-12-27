@@ -482,7 +482,9 @@ const getFunctionParameterPlaceholder = (type: string) => {
 }
 
 .question-title {
-  font-size: 22px;
+  font-size: clamp(22px, 2vw, 28px);
+  letter-spacing: -.03em;
+  overflow-wrap: anywhere;
   font-weight: 700;
   color: var(--cw-text-1);
 }
@@ -544,16 +546,15 @@ const getFunctionParameterPlaceholder = (type: string) => {
 
 .sample-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
   gap: 14px;
   margin-top: 8px;
 }
 
 .sample-box {
   background: var(--cw-bg-page);
-  border-radius: 8px;
-  padding: 14px 18px;
-  border: 1px solid var(--cw-border);
+  border-radius: 14px;
+  padding: 16px;
 }
 
 .sample-box pre {

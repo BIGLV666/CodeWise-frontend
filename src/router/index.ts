@@ -4,7 +4,7 @@ import { ElMessage } from 'element-plus'
 const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', redirect: '/login' },
+    { path: '/', name: 'welcome', component: () => import('@/views/WelcomeView.vue') },
     { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { stack: 'auth' } },
     { path: '/register', name: 'register', component: () => import('@/views/RegisterView.vue'), meta: { stack: 'auth' } },
     { path: '/forgot-password', name: 'forgot-password', component: () => import('@/views/ForgotPasswordView.vue'), meta: { stack: 'auth' } },
@@ -16,6 +16,7 @@ const router = createRouter({
     { path: '/plan', name: 'plan', component: () => import('@/views/PlanView.vue'), meta: { stack: 'root' } },
     { path: '/notes', name: 'notes', component: () => import('@/views/NotesView.vue'), meta: { stack: 'root' } },
     { path: '/review', name: 'review', component: () => import('@/views/ReviewView.vue'), meta: { stack: 'root' } },
+    { path: '/report', name: 'report', component: () => import('@/views/LearningReportView.vue'), meta: { stack: 'root' } },
     { path: '/inbox', name: 'inbox', component: () => import('@/views/InboxView.vue'), meta: { stack: 'root' } },
     { path: '/discuss', name: 'discuss', component: () => import('@/views/DiscussionView.vue'), meta: { stack: 'root' } },
     { path: '/profile', name: 'profile', component: () => import('@/views/ProfileView.vue'), meta: { stack: 'root' } },
@@ -51,7 +52,7 @@ const router = createRouter({
   ],
 })
 
-const PUBLIC_PATHS = new Set(['/login', '/register', '/forgot-password'])
+const PUBLIC_PATHS = new Set(['/', '/login', '/register', '/forgot-password'])
 
 function clearStoredSession() {
   localStorage.removeItem('token')

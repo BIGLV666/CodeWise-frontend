@@ -11,7 +11,9 @@ import { join } from 'node:path'
  * 需要的能力只有四样：切换视口尺寸、导航、执行 JS、收集控制台输出。
  */
 
-const CHROME = process.env.CHROME_PATH || '/usr/bin/google-chrome'
+const CHROME = process.env.CHROME_PATH || (process.platform === 'win32'
+  ? join(process.env.ProgramFiles || 'C:/Program Files', 'Google', 'Chrome', 'Application', 'chrome.exe')
+  : '/usr/bin/google-chrome')
 
 async function waitForDevToolsPort(userDataDir, timeoutMs = 30_000) {
   const portFile = join(userDataDir, 'DevToolsActivePort')

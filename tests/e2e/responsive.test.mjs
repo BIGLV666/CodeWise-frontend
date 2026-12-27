@@ -3,7 +3,7 @@ import { after, before, describe, test } from 'node:test'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
-import { startStubServer, resetFault } from './stub-server.mjs'
+import { startStubServer, resetFault, setFault } from './stub-server.mjs'
 import { launchChrome } from './cdp.mjs'
 
 /**
@@ -41,17 +41,18 @@ const ROUTES = [
   { path: '/favorites', expect: ['.app-navbar', '.main-container'] },
   { path: '/plan', expect: ['.app-navbar', '.main-container'] },
   { path: '/notes', expect: ['.app-navbar', '.main-container', '.editor-panel'] },
-  { path: '/review', expect: ['.navbar', '.review-shell'] },
+  { path: '/report', expect: ['.app-navbar', '.report'] },
+  { path: '/review', expect: ['.app-navbar', '.review-shell'] },
   { path: '/inbox', expect: ['.app-navbar', '.inbox-page'] },
-  { path: '/discuss', expect: ['.navbar', '.discussion-shell'] },
-  { path: '/profile', expect: ['.navbar', '.profile-shell'] },
+  { path: '/discuss', expect: ['.app-navbar', '.discussion-shell'] },
+  { path: '/profile', expect: ['.app-navbar', '.profile-shell'] },
   { path: '/agent', expect: ['.app-navbar', '.agent-shell'] },
   {
     path: '/questiondetailview?questionId=1&from=/home',
     expect: ['.question-detail', '.main-container'],
   },
-  { path: '/discuss/create', expect: ['.navbar', '.compose-shell'] },
-  { path: '/discuss/2001', expect: ['.navbar', '.page-shell'] },
+  { path: '/discuss/create', expect: ['.app-navbar', '.compose-shell'] },
+  { path: '/discuss/2001', expect: ['.app-navbar', '.page-shell'] },
   { path: '/questions/function-test-generator?questionId=1', expect: ['.page-content'] },
   { path: '/content-render?type=POST&id=2001', expect: ['.content-render-view'] },
   { path: '/admin/container-pool', expect: ['.admin-layout', '.admin-main'] },
@@ -67,6 +68,7 @@ const ROUTES = [
 
 /** 未登录页面：不能带 token 访问，否则路由守卫会把已登录用户弹回 /home。 */
 const GUEST_ROUTES = [
+  { path: '/', expect: ['.welcome', '.hero'] },
   { path: '/login', expect: ['.auth-shell'] },
   { path: '/register', expect: ['.register-container'] },
   { path: '/forgot-password', expect: ['.auth-shell'] },
@@ -224,7 +226,7 @@ const DRAWER_CASES = [
   { path: '/plan', drawer: '.plan-sidebar', navSelector: '.plan-list', toggle: SIDEBAR_TOGGLE },
   { path: '/notes', drawer: '.folder-panel', navSelector: '.folder-list', toggle: SIDEBAR_TOGGLE },
   { path: '/agent', drawer: '.agent-sidebar', navSelector: '.new-session', toggle: SIDEBAR_TOGGLE },
-  // 复习/个人主页/讨论三页用的是各自的顶部导航，抽屉里装的是站点导航
+  // 共用导航在不同的页面操作区都能打开。
   { path: '/review', drawer: '.nav-menu', navSelector: '.nav-item', toggle: NAV_TOGGLE },
   { path: '/profile', drawer: '.nav-menu', navSelector: '.nav-item', toggle: NAV_TOGGLE },
   { path: '/discuss', drawer: '.nav-menu', navSelector: '.nav-item', toggle: NAV_TOGGLE },

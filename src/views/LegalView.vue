@@ -7,7 +7,7 @@
     - 可以直接把链接发给别人，或从站外跳转过来，不依赖弹窗；
     - 与弹窗共用 LegalDocContent，正文只有一份，不会出现「弹窗和页面文案不一致」。
   -->
-  <div class="legal-page">
+  <div class="legal-page cw-studio">
     <header class="legal-topbar">
       <button type="button" class="legal-brand" aria-label="回到 CodeWise" @click="goHome">
         <BrandLogo :size="28" />
@@ -170,7 +170,7 @@ function goHome() {
 }
 
 .legal-shell {
-  max-width: 860px;
+  max-width: 800px;
   margin: 0 auto;
   padding: 28px var(--cw-page-gutter) 64px;
 }
@@ -184,6 +184,7 @@ function goHome() {
 }
 
 .legal-panel h1 {
+  letter-spacing: -.04em;
   margin: 0 0 6px;
   color: var(--cw-text-1);
   font-size: 22px;

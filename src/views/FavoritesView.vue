@@ -1,6 +1,6 @@
 <template>
-  <div class="favorites-view">
-    <AppNavBar active="home" show-search v-model:search="keyword">
+  <div class="favorites-view cw-studio">
+    <AppNavBar active="favorites">
       <template #actions>
         <MobileNavToggle purpose="sidebar" :open="nav.open.value" :icon="Collection" label="打开收藏夹导航" @toggle="nav.toggle" />
       </template>
@@ -437,7 +437,7 @@ onMounted(() => {
 .content-panel {
   flex: 1;
   display: grid;
-  grid-template-columns: minmax(320px, 430px) minmax(0, 1fr);
+  grid-template-columns: minmax(310px, 32%) minmax(0, 1fr);
   gap: 24px;
   min-width: 0;
   overflow-y: auto;
@@ -456,7 +456,7 @@ onMounted(() => {
 
 /* 原阈值 1180px：归一化取 1280（只提前、不延后）。
  * 否则 1025–1180 会挤成两栏，右侧题目列表的表格只能横向滚动。 */
-@media (max-width: 1280px) {
+@media (max-width: 1024px) {
   .content-panel {
     grid-template-columns: 1fr;
   }

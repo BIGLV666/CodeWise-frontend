@@ -9,6 +9,7 @@ import '@/styles/tokens.css'
 import '@/styles/base.css'
 import '@/styles/responsive.css'
 import '@/styles/element-theme.css'
+import '@/styles/student.css'
 
 const app = createApp(App)
 const pinia = createPinia()

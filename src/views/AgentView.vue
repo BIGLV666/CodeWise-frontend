@@ -1,13 +1,13 @@
 <template>
-  <div class="agent-view">
-    <AppNavBar active="agent">
+  <div class="agent-view cw-studio" :class="{ embedded }">
+    <AppNavBar v-if="!embedded" active="agent">
       <template #actions>
         <MobileNavToggle purpose="sidebar" :open="nav.open.value" :icon="ChatLineRound" label="打开会话列表" @toggle="nav.toggle" />
       </template>
     </AppNavBar>
 
     <main class="agent-shell" :class="{ 'sidebar-collapsed': sidebarCollapsed }">
-      <aside
+      <aside v-if="!embedded"
         class="agent-sidebar cw-offcanvas"
         :class="{ collapsed: sidebarCollapsed, 'is-open': nav.open.value }"
       >
@@ -98,7 +98,11 @@
       </aside>
 
       <section class="chat-surface">
-        <header class="chat-header">
+        <header v-if="embedded" class="chat-header">
+          <button class="back" @click="$emit('back')">‹ 返回复盘</button>
+          <strong>CodeWise Agent</strong>
+        </header>
+        <header v-else class="chat-header">
           <strong>{{ activeConversation?.agent_conversation_name || '选择或新建一个会话' }}</strong>
           <el-button :icon="Delete" text :disabled="messages.length === 0 && !sending && !messagesLoading" @click="clearMessages">清空页面</el-button>
         </header>
@@ -109,10 +113,28 @@
               <el-icon class="is-loading"><Loading /></el-icon><span>加载对话记录...</span>
             </div>
 
+            <div v-else-if="embedded && !messages.length" class="welcome-state">
+              <span class="welcome-mark"><el-icon><ChatLineRound /></el-icon></span>
+              <h2>先说说你的判断</h2>
+              <p v-if="configsLoading">正在读取模型配置…</p>
+              <template v-else-if="availableModels.length">
+                <p>确认后发送。首次发送会新建独立会话，可在 Agent 中回看。</p>
+                <select aria-label="复盘模型" :value="modelKey" @change="pickModel">
+                  <option v-for="item in availableModels" :key="item.key" :value="item.key">
+                    {{ item.label }}
+                  </option>
+                </select>
+              </template>
+              <template v-else>
+                <p>没有可用模型。可以先返回做反例挑战，或检查个人模型配置。</p>
+                <button class="back" @click="loadConfigs">重新读取</button>
+                <RouterLink to="/profile?section=ai" target="_blank" rel="noopener">查看模型配置 ↗</RouterLink>
+              </template>
+            </div>
             <div v-else-if="!activeConversationId" class="welcome-state">
               <span class="welcome-mark"><el-icon><ChatLineRound /></el-icon></span>
               <h2>开始一段新对话</h2>
-              <p>从左侧选择已有会话，或点击加号新建会话。</p>
+              <p>打开之前的记录，或者从一道新题开始。</p>
               <el-button type="primary" :icon="Plus" :loading="creatingConversation" @click="createConversation">新建会话</el-button>
             </div>
 
@@ -229,16 +251,17 @@
               :autosize="{ minRows: 1, maxRows: 8 }"
               resize="none"
               maxlength="2000"
-              :disabled="!activeConversationId || sending || messagesLoading"
-              :placeholder="activeConversationId ? '询问提交记录、学习情况或编程问题' : '请先选择或新建会话'"
+              :disabled="composerBusy"
+              :placeholder="embedded ? '写下你的思路，继续追问' : activeConversationId ? '询问提交记录、学习情况或编程问题' : '请先选择或新建会话'"
               @keydown.enter.exact.prevent="sendMessage"
             />
             <div class="composer-row">
-              <span class="composer-hint">Enter 发送 · Shift + Enter 换行</span>
+              <span v-if="embedded" class="draft-length">{{ question.length }} / 2000</span>
+              <span v-else class="composer-hint">Enter 发送 · Shift + Enter 换行</span>
               <button
                 class="send-btn"
                 type="button"
-                :disabled="!question.trim() || !activeConversationId || sending || messagesLoading"
+                :disabled="!question.trim() || composerBusy || question.length > 2000 || (embedded && !selectedModel)"
                 aria-label="发送"
                 @click="sendMessage"
               >
@@ -348,6 +371,8 @@ const TOOL_ICONS: Record<string, any> = {
   update_review_config: EditPen,
 }
 
+const props = defineProps<{ embedded?: boolean, initialDraft?: string }>()
+defineEmits<{ back: [] }>()
 const router = useRouter()
 // 手机档会话侧栏转成抽屉
 const nav = useMobileNav()
@@ -359,9 +384,22 @@ const creatingConversation = ref(false)
 const activeConversationId = ref<number>()
 const selectedConfigId = ref<number>()
 const selectedModel = ref('')
-const question = ref('')
+const question = ref(props.initialDraft ?? '')
 const sending = ref(false)
 const messagesLoading = ref(false)
+const composerBusy = computed(() => sending.value || messagesLoading.value || creatingConversation.value
+  || (!props.embedded && !activeConversationId.value))
+const availableModels = computed(() => configs.value.flatMap(group => group.modelNames.map(name => ({
+  key: group.userConfigId + ':' + name, id: group.userConfigId, name, label: group.groupName + ' · ' + name,
+}))))
+const modelKey = computed(() => selectedConfigId.value + ':' + selectedModel.value)
+function pickModel(event: Event) {
+  const item = availableModels.value.find(m => m.key === (event.target as HTMLSelectElement).value)
+  if (item) {
+    selectedConfigId.value = item.id
+    selectedModel.value = item.name
+  }
+}
 const messages = ref<ChatMessage[]>([])
 const liveStatus = ref('')
 const liveBlocks = ref<LiveBlock[]>([])
@@ -484,6 +522,11 @@ async function loadConfigs() {
         ? storedConfigId
         : configs.value[0].userConfigId
       handleConfigChange()
+      const fallback = availableModels.value[0]
+      if (props.embedded && !selectedModel.value && fallback) {
+        selectedConfigId.value = fallback.id
+        selectedModel.value = fallback.name
+      }
     }
   } catch (error) {
     logWarn('Agent 模型配置加载失败:', error)
@@ -539,7 +582,13 @@ async function createConversation() {
   creatingConversation.value = true
   try {
     const conversation = mapConversation(await agentApi.createConversation())
+    if (unmounted) return
     conversations.value.unshift(conversation)
+    if (props.embedded) {
+      activeConversationId.value = conversation.agent_conversation_id
+      localStorage.setItem('agentConversationId', String(conversation.agent_conversation_id))
+      return
+    }
     await selectConversation(conversation.agent_conversation_id)
   } catch (error) {
     ElMessage.error(errorText(error, '新建会话失败'))
@@ -684,10 +733,14 @@ function finishToolCall(callId: string, isError: boolean, preview: string) {
 
 async function sendMessage() {
   const content = question.value.trim()
-  if (!content || sending.value || messagesLoading.value || unmounted) return
+  if (!content || composerBusy.value || unmounted || question.value.length > 2000) return
   if (!selectedConfigId.value || !selectedModel.value) {
     ElMessage.warning('请先选择模型配置')
     return
+  }
+  if (props.embedded && !activeConversationId.value) {
+    await createConversation()
+    if (!activeConversationId.value || unmounted) return
   }
   const conversationId = activeConversationId.value
   if (!conversationId) {
@@ -792,6 +845,7 @@ const goHome = () => navigateTopLevel(router, '/home')
 const manageModels = () => router.push({ path: '/profile', query: { section: 'ai' } })
 
 onMounted(async () => {
+  if (props.embedded) return loadConfigs()
   await Promise.all([loadConfigs(), loadConversations()])
 })
 
@@ -807,7 +861,7 @@ onBeforeUnmount(() => {
 .agent-view {
   --accent: var(--cw-brand-dark);
   --accent-hover: var(--cw-brand-dark);
-  --accent-soft: #fff3e0;
+  --accent-soft: var(--cw-brand-soft);
   --text-primary: var(--cw-text-1);
   --text-secondary: #61666b;
   --text-tertiary: #81858c;
@@ -825,9 +879,9 @@ onBeforeUnmount(() => {
   color: var(--text-primary);
   font-family: var(--cw-font-sans);
 }
-.agent-shell { width: min(1380px, calc(100% - 56px)); height: calc(100vh - 58px); height: calc(100dvh - 58px); height: calc(100dvh - 58px); margin: 0 auto; padding: 24px 0; display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 20px; transition: grid-template-columns 0.2s var(--ease-in-out, ease); }
+.agent-shell { width: min(1380px, calc(100% - 56px)); height: calc(100vh - 58px); height: calc(100dvh - 58px); margin: 0 auto; padding: 24px 0; display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 20px; transition: grid-template-columns 0.2s var(--ease-in-out, ease); }
 .agent-shell.sidebar-collapsed { grid-template-columns: 56px minmax(0, 1fr); }
-.agent-sidebar { min-height: 0; border: 1px solid #e6e9ee; border-radius: 8px; background: #fff; padding: 8px 10px; display: flex; flex-direction: column; overflow: hidden; }
+.agent-sidebar { min-height: 0; border: 1px solid var(--cw-border); border-radius: 20px; background: #fff; padding: 8px 10px; display: flex; flex-direction: column; overflow: hidden; }
 .logo-row { height: 44px; flex: none; display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
 .brand { min-width: 0; display: inline-flex; align-items: center; gap: 8px; padding: 4px 6px; border: 0; border-radius: 8px; background: transparent; color: var(--text-primary); font-size: 14px; font-weight: 600; cursor: pointer; overflow: hidden; }
 .brand-text { white-space: nowrap; }
@@ -882,7 +936,7 @@ onBeforeUnmount(() => {
 .welcome-state > p { margin: 0 0 18px; color: var(--text-tertiary); font-size: 13px; line-height: 1.7; }
 .welcome-state :deep(.el-button--primary) { --el-button-bg-color: var(--accent); --el-button-border-color: var(--accent); }
 .welcome-state :deep(.el-button--primary:hover:not(:disabled)) { --el-button-bg-color: var(--accent-hover); --el-button-border-color: var(--accent-hover); }
-.welcome-state :deep(.el-button--primary:focus-visible) { outline: 2px solid rgba(217, 130, 0, 0.35); outline-offset: 1px; }
+.welcome-state :deep(.el-button--primary:focus-visible) { outline: 2px solid var(--cw-brand-border); outline-offset: 1px; }
 .suggestion-list { width: min(520px, 100%); margin-top: 24px; display: grid; gap: 8px; }
 .suggestion-list button { min-height: 42px; padding: 0 13px; border: 1px solid var(--border-l1); border-radius: 12px; background: var(--cw-bg-page); color: #555b64; display: flex; align-items: center; justify-content: space-between; cursor: pointer; text-align: left; }
 .suggestion-list button:hover { border-color: var(--cw-brand-border); background: var(--accent-soft); color: var(--accent-hover); }
@@ -917,7 +971,7 @@ onBeforeUnmount(() => {
 .tool-row .row-summary.error-summary { color: var(--error); }
 .tool-row[data-state='running']::after {
   content: ''; position: absolute; inset-block: 0; width: 300px;
-  background: linear-gradient(90deg, transparent 0%, rgba(255, 243, 224, 0.7) 55%, transparent 100%);
+  background: linear-gradient(90deg, transparent 0%, var(--cw-brand-soft) 55%, transparent 100%);
   animation: tool-sweep 2.6s ease-out infinite; pointer-events: none; }
 @keyframes tool-sweep { 0% { left: -300px; } 90% { left: 100%; } 100% { left: 100%; } }
 .state-dot { width: 10px; height: 10px; border-radius: 999px; display: inline-block; }
@@ -963,4 +1017,28 @@ onBeforeUnmount(() => {
   }
 }
 @media (prefers-reduced-motion: reduce) { .status-shimmer, .tool-row[data-state='running']::after { animation: none; } }
+.agent-sidebar { border-radius: 20px; box-shadow: var(--cw-shadow-card); }
+.chat-surface { border-radius: 22px; background: white; box-shadow: var(--cw-shadow-card); }
+.chat-header { padding-inline: 20px; }
+.welcome-mark { width: 64px; height: 64px; border-radius: 20px; font-size: 30px; }
+.welcome-state h2 { font-size: clamp(25px, 3vw, 36px); font-weight: 650; line-height: 1.23; letter-spacing: -.045em; }
+.suggestion-list button { border-radius: 15px; min-height: 48px; padding: 10px 16px; }
+.suggestion-list button:hover { background: var(--cw-brand-soft); }
+.composer-card { border-radius: 24px; box-shadow: 0 8px 32px #142b490d; }
+.composer-card:focus-within { border-color: var(--cw-brand); }
+@media (max-width: 768px) {
+  .agent-shell { width: 100%; padding: 0; }
+  .chat-surface { border-radius: 0; }
+}
+.agent-view.embedded { height: 100%; min-width: 0; }
+.embedded .agent-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); width: 100%; height: 100%; padding: 0; }
+.embedded .chat-surface { border-radius: 0; }
+.embedded .chat-header { flex: none; padding: 0 16px; border-bottom: 1px solid var(--cw-border); }
+.embedded .back, .embedded a { border: none; background: transparent; color: var(--cw-brand); cursor: pointer; font: inherit; padding: 8px 0; }
+.embedded .welcome-state { min-height: min(32vh, 300px); padding: 16px; }
+.embedded .welcome-state h2 { font-size: 24px; }
+.embedded select { max-width: 100%; color: inherit; padding: 8px; border-radius: 12px; border: 1px solid var(--cw-border); }
+.embedded .draft-length { color: var(--cw-text-3); font-size: 12px; }
+.embedded .composer-seat { padding: 8px; }
+.embedded .composer-card :deep(.el-textarea__inner) { max-height: 30dvh; overflow-y: auto; }
 </style>

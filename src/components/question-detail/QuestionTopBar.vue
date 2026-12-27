@@ -4,7 +4,7 @@
       <el-button :icon="ArrowLeft" text class="back-button" @click="$emit('back')">
         <span class="back-text">返回</span>
       </el-button>
-      <el-divider direction="vertical" class="cw-hide-phone" />
+      <BrandLogo v-if="!isPhone" :size="24" :show-name="false" />
       <span class="navbar-title">{{ title || '题目详情' }}</span>
       <span class="navbar-id cw-hide-phone">{{ questionId || '' }}</span>
     </div>
@@ -50,6 +50,7 @@
  */
 import { ref } from 'vue'
 import { ArrowLeft, CopyDocument, MoreFilled, Star } from '@element-plus/icons-vue'
+import BrandLogo from '@/components/brand/BrandLogo.vue'
 import InboxButton from '@/components/notification/InboxButton.vue'
 import LegalDocDialog from '@/components/legal/LegalDocDialog.vue'
 import LegalHelpMenu from '@/components/legal/LegalHelpMenu.vue'
@@ -94,6 +95,7 @@ function openLegalDoc(doc: LegalDocKey) {
   height: 56px;
 }
 
+.back-button { color: var(--cw-brand); border-radius: 18px; }
 .navbar-left {
   display: flex;
   align-items: center;

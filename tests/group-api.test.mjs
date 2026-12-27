@@ -57,3 +57,24 @@ test('学习报告前端已删除', () => {
   const nav = read('src/components/layout/AppNavBar.vue')
   assert.doesNotMatch(nav, /学习报告/)
 })
+
+test('计划页与小组加题使用题库选择器而不是手输题目 ID', () => {
+  const picker = read('src/components/QuestionPicker.vue')
+  assert.match(picker, /questionApi\.cursorquestions\(/)
+  assert.match(picker, /questionApi\.getQuestionById\(/)
+  assert.match(picker, /disabledIds/)
+  assert.match(picker, /selectedType/)
+
+  const plan = read('src/views/PlanView.vue')
+  assert.match(plan, /import QuestionPicker from '@\/components\/QuestionPicker\.vue'/)
+  assert.match(plan, /<QuestionPicker v-model="createForm\.questionId"/)
+  assert.doesNotMatch(plan, /请输入题目 ID/)
+
+  const detail = read('src/views/GroupDetailView.vue')
+  assert.match(detail, /import QuestionPicker from '@\/components\/QuestionPicker\.vue'/)
+  assert.match(detail, /<QuestionPicker[\s\S]*v-model="addForm\.questionId"/)
+  assert.match(detail, /:disabled-ids="existingQuestionIds"/)
+  assert.doesNotMatch(detail, /v-model="addForm\.questionId"\s*:min=/)
+  assert.match(detail, /class="form-section"/)
+  assert.match(detail, /mode-tip/)
+})

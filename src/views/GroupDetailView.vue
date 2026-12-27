@@ -408,65 +408,88 @@
     </el-dialog>
 
     <!-- 添加/编辑题目 -->
-    <el-dialog v-model="addVisible" :title="questionEditingId ? '编辑题目' : '添加题目'" width="620px">
+    <el-dialog v-model="addVisible" :title="questionEditingId ? '编辑题目' : '添加题目'" width="min(760px, 94vw)" destroy-on-close>
       <el-radio-group v-if="!questionEditingId" v-model="addMode" class="add-mode">
-        <el-radio-button value="platform">引用平台题目</el-radio-button>
+        <el-radio-button value="platform">从题库选择</el-radio-button>
         <el-radio-button value="custom">自建题目</el-radio-button>
       </el-radio-group>
 
-      <div v-if="!questionEditingId && addMode === 'platform'" class="add-form">
-        <el-form label-position="top">
-          <el-form-item label="平台题目 ID" required>
-            <el-input-number v-model="addForm.questionId" :min="1" :controls="false" placeholder="例如 1024" />
-          </el-form-item>
-        </el-form>
-        <p class="form-tip">
-          平台题目只会在小组题库中建立索引，题目本体与公开状态保持平台原样；仅公开题或你自己创建的私密题可以添加。
+      <div v-if="!questionEditingId && addMode === 'platform'" class="add-form platform-form">
+        <p class="form-tip mode-tip">
+          从题库搜索并选择题目，添加后只在小组内建立索引；题目本体与公开状态保持平台原样。
         </p>
+        <QuestionPicker
+          v-model="addForm.questionId"
+          :disabled-ids="existingQuestionIds"
+          disabled-label="已在小组中"
+          placeholder="按题目标题搜索，或输入题目 ID"
+        />
       </div>
 
-      <div v-else class="add-form">
-        <el-form label-position="top">
-          <el-form-item label="标题" required>
-            <el-input v-model="addForm.title" maxlength="200" show-word-limit placeholder="题目名称" />
-          </el-form-item>
-          <el-form-item label="题目描述" required>
-            <el-input v-model="addForm.description" type="textarea" :rows="4" placeholder="支持 Markdown" />
-          </el-form-item>
-          <div class="form-grid">
-            <el-form-item label="输入描述">
-              <el-input v-model="addForm.inputDesc" type="textarea" :rows="2" />
+      <div v-else class="add-form custom-form">
+        <p v-if="!questionEditingId" class="form-tip mode-tip">
+          自建题目会创建为小组私密题目，仅本组成员可见；平台题目不支持在组内修改。
+        </p>
+        <section class="form-section">
+          <h4>基础信息</h4>
+          <el-form label-position="top">
+            <el-form-item label="标题" required>
+              <el-input v-model="addForm.title" maxlength="200" show-word-limit placeholder="题目名称" />
             </el-form-item>
-            <el-form-item label="输出描述">
-              <el-input v-model="addForm.outputDesc" type="textarea" :rows="2" />
+            <div class="form-grid">
+              <el-form-item label="时间限制（ms）" required>
+                <el-input-number v-model="addForm.timeLimit" :min="1" :step="100" controls-position="right" />
+              </el-form-item>
+              <el-form-item label="内存限制（MB）" required>
+                <el-input-number v-model="addForm.memoryLimit" :min="1" :step="32" controls-position="right" />
+              </el-form-item>
+            </div>
+            <el-form-item label="标签">
+              <el-input v-model="addForm.tags" clearable placeholder="逗号分隔，例如：数组,双指针" />
+              <p class="field-hint">用于小组题库展示和知识点分类，可留空。</p>
             </el-form-item>
-            <el-form-item label="样例输入">
-              <el-input v-model="addForm.sampleInput" type="textarea" :rows="2" />
+          </el-form>
+        </section>
+
+        <section class="form-section">
+          <h4>题面内容</h4>
+          <el-form label-position="top">
+            <el-form-item label="题目描述" required>
+              <el-input
+                v-model="addForm.description"
+                type="textarea"
+                :rows="5"
+                placeholder="支持 Markdown，可写题目背景、数据范围、输入输出示例等"
+              />
             </el-form-item>
-            <el-form-item label="样例输出">
-              <el-input v-model="addForm.sampleOutput" type="textarea" :rows="2" />
+            <div class="form-grid">
+              <el-form-item label="输入描述">
+                <el-input v-model="addForm.inputDesc" type="textarea" :rows="2" placeholder="输入格式与数据范围" />
+              </el-form-item>
+              <el-form-item label="输出描述">
+                <el-input v-model="addForm.outputDesc" type="textarea" :rows="2" placeholder="输出格式要求" />
+              </el-form-item>
+            </div>
+            <div class="form-grid">
+              <el-form-item label="样例输入">
+                <el-input v-model="addForm.sampleInput" type="textarea" :rows="3" class="mono-input" placeholder="示例输入" />
+              </el-form-item>
+              <el-form-item label="样例输出">
+                <el-input v-model="addForm.sampleOutput" type="textarea" :rows="3" class="mono-input" placeholder="示例输出" />
+              </el-form-item>
+            </div>
+            <el-form-item label="提示（可选）">
+              <el-input v-model="addForm.hint" type="textarea" :rows="2" placeholder="解题思路或注意事项" />
             </el-form-item>
-            <el-form-item label="时间限制（ms）" required>
-              <el-input-number v-model="addForm.timeLimit" :min="1" :step="100" />
-            </el-form-item>
-            <el-form-item label="内存限制（MB）" required>
-              <el-input-number v-model="addForm.memoryLimit" :min="1" :step="32" />
-            </el-form-item>
-          </div>
-          <el-form-item label="提示">
-            <el-input v-model="addForm.hint" type="textarea" :rows="2" />
-          </el-form-item>
-          <el-form-item label="标签">
-            <el-input v-model="addForm.tags" placeholder="逗号分隔，例如：数组,双指针" />
-          </el-form-item>
-        </el-form>
+          </el-form>
+        </section>
       </div>
 
       <template #footer>
         <div class="dialog-footer">
           <el-button @click="addVisible = false">取消</el-button>
           <el-button type="primary" :loading="adding" @click="submitQuestion">
-            {{ questionEditingId ? '保存' : '添加' }}
+            {{ questionEditingId ? '保存修改' : addMode === 'platform' && !questionEditingId ? '添加所选题目' : '创建题目' }}
           </el-button>
         </div>
       </template>
@@ -635,6 +658,7 @@ import {
   Refresh,
 } from '@element-plus/icons-vue'
 import AppNavBar from '@/components/layout/AppNavBar.vue'
+import QuestionPicker from '@/components/QuestionPicker.vue'
 import groupApi, {
   GROUP_ROLE_LABELS,
   GROUP_TYPE_HINTS,
@@ -733,8 +757,11 @@ const addVisible = ref(false)
 const adding = ref(false)
 const addMode = ref<'platform' | 'custom'>('platform')
 const questionEditingId = ref<string | null>(null)
+const existingQuestionIds = computed(() =>
+  questions.value.map((item) => String(item.dto.questionId)).filter(Boolean),
+)
 const addForm = reactive({
-  questionId: undefined as number | undefined,
+  questionId: '',
   title: '',
   description: '',
   inputDesc: '',
@@ -1351,7 +1378,7 @@ async function submitEdit() {
 }
 
 function resetQuestionForm() {
-  addForm.questionId = undefined
+  addForm.questionId = ''
   addForm.title = ''
   addForm.description = ''
   addForm.inputDesc = ''
@@ -1403,8 +1430,8 @@ async function openEditQuestion(item: GroupQuestionItem) {
 async function submitQuestion() {
   let payload: GroupQuestionPayload
   if (!questionEditingId.value && addMode.value === 'platform') {
-    if (!addForm.questionId || addForm.questionId <= 0) {
-      ElMessage.warning('请输入平台题目 ID')
+    if (!/^\d+$/.test(addForm.questionId) || Number(addForm.questionId) <= 0) {
+      ElMessage.warning('请先从题库选择一道题目')
       return
     }
     payload = { questionId: Number(addForm.questionId) }
@@ -1415,6 +1442,14 @@ async function submitQuestion() {
     }
     if (!addForm.description.trim()) {
       ElMessage.warning('请输入题目描述')
+      return
+    }
+    if (Number(addForm.timeLimit) <= 0) {
+      ElMessage.warning('时间限制必须为正整数')
+      return
+    }
+    if (Number(addForm.memoryLimit) <= 0) {
+      ElMessage.warning('内存限制必须为正整数')
       return
     }
     payload = {
@@ -1975,13 +2010,55 @@ async function sendInvite() {
 }
 
 .add-mode {
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 
 .add-form {
-  max-height: 56vh;
+  max-height: 62vh;
   overflow-y: auto;
   padding-right: 4px;
+}
+
+.mode-tip {
+  margin-bottom: 12px;
+}
+
+.platform-form {
+  padding-top: 2px;
+}
+
+.form-section {
+  padding: 14px 16px 4px;
+  border: 1px solid var(--cw-border);
+  border-radius: var(--cw-radius);
+  background: var(--cw-bg-page);
+}
+
+.form-section + .form-section {
+  margin-top: 12px;
+}
+
+.form-section h4 {
+  margin: 0 0 12px;
+  color: var(--cw-text-1);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.form-section :deep(.el-form-item) {
+  margin-bottom: 14px;
+}
+
+.field-hint {
+  margin: 4px 0 0;
+  color: var(--cw-text-faint);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.mono-input :deep(textarea) {
+  font-family: var(--cw-font-mono);
+  font-size: 13px;
 }
 
 .form-grid {

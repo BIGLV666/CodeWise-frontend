@@ -78,6 +78,7 @@ declare module 'vue' {
     PostDetail: typeof import('./src/components/admin/PostDetail.vue')['default']
     PublishedCommentList: typeof import('./src/components/admin/PublishedCommentList.vue')['default']
     QuestionInfoTabs: typeof import('./src/components/question-detail/QuestionInfoTabs.vue')['default']
+    QuestionPicker: typeof import('./src/components/QuestionPicker.vue')['default']
     QuestionResultContent: typeof import('./src/components/question-detail/QuestionResultContent.vue')['default']
     QuestionSolutionPanel: typeof import('./src/components/question-detail/QuestionSolutionPanel.vue')['default']
     QuestionTopBar: typeof import('./src/components/question-detail/QuestionTopBar.vue')['default']

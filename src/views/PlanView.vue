@@ -122,14 +122,10 @@
     </div>
 
     <!-- 新建计划 -->
-    <el-dialog v-model="createVisible" title="新建学习计划" width="460px">
+    <el-dialog v-model="createVisible" title="新建学习计划" width="min(600px, 94vw)" destroy-on-close>
       <el-form label-position="top">
-        <el-form-item label="题目 ID" required>
-          <el-input
-            v-model="createForm.questionId"
-            placeholder="请输入题目 ID（纯数字）"
-            @keyup.enter="submitCreate"
-          />
+        <el-form-item label="选择题目" required>
+          <QuestionPicker v-model="createForm.questionId" />
         </el-form-item>
         <el-form-item label="计划日期" required>
           <el-date-picker
@@ -210,6 +206,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowLeft, ArrowRight, Calendar, Check, Plus, Refresh } from '@element-plus/icons-vue'
 import AppNavBar from '@/components/layout/AppNavBar.vue'
+import QuestionPicker from '@/components/QuestionPicker.vue'
 import MobileNavToggle from '@/components/layout/MobileNavToggle.vue'
 import MobileNavBackdrop from '@/components/layout/MobileNavBackdrop.vue'
 import { useMobileNav } from '@/composables/useMobileNav'
@@ -411,7 +408,7 @@ function openCreate() {
 async function submitCreate() {
   const questionId = createForm.questionId.trim()
   if (!/^\d+$/.test(questionId)) {
-    ElMessage.warning('题目 ID 必须为正整数')
+    ElMessage.warning('请先从题库选择题目')
     return
   }
   if (!createForm.beginTime) {

@@ -85,7 +85,7 @@ function fixture(t, from) {
   return { state, listeners, destinations, requests, notices, api, store, route, mounted, scope }
 }
 
-for (const [from, scene] of [[undefined, 'NORMAL'], ['/report', 'NORMAL'], ['/review', 'REVIEW'], ['/plan', 'PLAN'], [['/review'], 'REVIEW'], ['/home', 'NORMAL']]) {
+for (const [from, scene] of [[undefined, 'NORMAL'], ['/unknown', 'NORMAL'], ['/review', 'REVIEW'], ['/plan', 'PLAN'], [['/review'], 'REVIEW'], ['/home', 'NORMAL']]) {
   test(`submission from ${JSON.stringify(from)} sends required ${scene}`, async (t) => {
     const { state, requests } = fixture(t, from)
     await state.handleSubmit()

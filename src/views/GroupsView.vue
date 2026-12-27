@@ -20,41 +20,116 @@
       <section class="panel">
         <header class="panel-head">
           <div>
-            <h2>最近访问</h2>
-            <p>小组入口来自邀请链接、站内信邀请，或手动输入小组 ID。</p>
+            <h2>我的小组</h2>
+            <p>你已加入的小组，按加入时间倒序排列。</p>
           </div>
-          <el-button text type="primary" :icon="Refresh" @click="reloadRecent">刷新</el-button>
+          <el-button text type="primary" :icon="Refresh" :loading="myLoading" @click="loadMyGroups()">刷新</el-button>
         </header>
 
-        <el-empty
-          v-if="recentGroups.length === 0"
-          description="还没有访问过小组，先创建一个或凭邀请码加入吧"
-          :image-size="72"
-        />
+        <el-alert v-if="myError" class="load-error" type="error" :closable="false" :title="myError" />
 
-        <div v-else class="group-grid">
-          <article
-            v-for="item in recentGroups"
-            :key="item.groupId"
-            class="group-card"
-            role="link"
-            tabindex="0"
-            @click="openGroup(item.groupId)"
-            @keydown.enter="openGroup(item.groupId)"
-          >
-            <div class="group-avatar">{{ avatarText(item.groupName) }}</div>
-            <div class="group-body">
-              <div class="group-title-row">
-                <h3>{{ item.groupName }}</h3>
-                <el-tag size="small" effect="plain">{{ GROUP_TYPE_LABELS[item.groupType] }}</el-tag>
+        <div v-loading="myLoading" class="section-body">
+          <el-empty
+            v-if="!myLoading && myGroups.length === 0 && !myError"
+            description="还没有加入小组，可以在下方发现小组，或创建一个自己的小组"
+            :image-size="72"
+          />
+          <div v-else class="group-grid">
+            <article
+              v-for="item in myGroups"
+              :key="item.groupId"
+              class="group-card"
+              role="link"
+              tabindex="0"
+              @click="openGroup(item.groupId)"
+              @keydown.enter="openGroup(item.groupId)"
+            >
+              <div class="group-avatar">{{ avatarText(item.groupName) }}</div>
+              <div class="group-body">
+                <div class="group-title-row">
+                  <h3>{{ item.groupName }}</h3>
+                  <el-tag size="small" :type="roleTagType(item.role)" effect="plain">
+                    {{ GROUP_ROLE_LABELS[item.role] }}
+                  </el-tag>
+                </div>
+                <p class="group-meta">
+                  <span>小组 ID：{{ item.groupId }}</span>
+                  <span>{{ item.memberCount || 0 }} 名成员</span>
+                  <span v-if="item.joinTime">加入于 {{ formatDate(item.joinTime) }}</span>
+                </p>
               </div>
-              <p class="group-meta">
-                <span>小组 ID：{{ item.groupId }}</span>
-                <span>{{ formatVisited(item.visitedAt) }}访问</span>
-              </p>
-            </div>
-            <el-icon class="group-arrow"><ArrowRight /></el-icon>
-          </article>
+              <el-icon class="group-arrow"><ArrowRight /></el-icon>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <header class="panel-head">
+          <div>
+            <h2>发现小组</h2>
+            <p>浏览平台上的公开小组，查看详情后加入或提交申请。</p>
+          </div>
+          <el-button text type="primary" :icon="Refresh" :loading="discoverLoading" @click="loadDiscover(true)">刷新</el-button>
+        </header>
+
+        <el-alert v-if="discoverError" class="load-error" type="error" :closable="false" :title="discoverError" />
+
+        <div v-loading="discoverLoading && discoverGroups.length === 0" class="section-body">
+          <el-empty
+            v-if="!discoverLoading && discoverGroups.length === 0 && !discoverError"
+            description="暂时还没有可发现的小组"
+            :image-size="72"
+          />
+          <div v-else class="group-grid">
+            <article
+              v-for="item in discoverGroups"
+              :key="item.groupId"
+              class="group-card discover-card"
+              role="link"
+              tabindex="0"
+              @click="openGroup(item.groupId)"
+              @keydown.enter="openGroup(item.groupId)"
+            >
+              <div class="group-avatar">{{ avatarText(item.groupName) }}</div>
+              <div class="group-body">
+                <div class="group-title-row">
+                  <h3>{{ item.groupName }}</h3>
+                  <el-tag size="small" :type="item.groupType === 'FREE' ? 'success' : 'warning'" effect="plain">
+                    {{ GROUP_TYPE_LABELS[item.groupType] }}
+                  </el-tag>
+                  <el-tag v-if="joinedIds.has(String(item.groupId))" size="small" type="info" effect="plain">已加入</el-tag>
+                </div>
+                <p class="group-desc-line">{{ item.groupDescription || '暂无小组简介' }}</p>
+                <p class="group-meta">
+                  <span>小组 ID：{{ item.groupId }}</span>
+                  <span>{{ item.memberCount || 0 }} 名成员</span>
+                  <span v-if="item.ownerNickName || item.ownerId">
+                    组长：{{ item.ownerNickName || `用户 ${item.ownerId}` }}
+                  </span>
+                </p>
+              </div>
+              <div class="group-card-actions" @click.stop>
+                <el-button
+                  v-if="!joinedIds.has(String(item.groupId))"
+                  size="small"
+                  type="primary"
+                  plain
+                  :loading="quickJoiningId === String(item.groupId)"
+                  @click="quickJoin(item)"
+                >
+                  {{ item.groupType === 'APPROVAL' ? '申请加入' : item.groupType === 'INVITE' ? '邀请加入' : '加入' }}
+                </el-button>
+                <el-icon class="group-arrow"><ArrowRight /></el-icon>
+              </div>
+            </article>
+          </div>
+
+          <div v-if="discoverHasNext" class="load-more">
+            <el-button text type="primary" :loading="discoverLoading" @click="loadDiscover(false)">
+              加载更多
+            </el-button>
+          </div>
         </div>
       </section>
 
@@ -74,8 +149,8 @@
           </div>
           <div class="guide-item">
             <span class="guide-index">02</span>
-            <strong>使用邀请链接</strong>
-            <p>邀请链接会带上小组 ID 与邀请码，打开后确认即可加入。</p>
+            <strong>使用邀请链接或邀请码</strong>
+            <p>邀请链接会带上小组 ID 与令牌，打开后确认即可加入；也可以直接输入 6 位邀请码。</p>
           </div>
           <div class="guide-item">
             <span class="guide-index">03</span>
@@ -163,7 +238,7 @@
         </div>
 
         <template v-if="joinPreview?.groupType === 'INVITE'">
-          <label class="field-label" for="join-group-token">邀请码</label>
+          <label class="field-label" for="join-group-token">邀请码 / 邀请令牌</label>
           <el-input
             id="join-group-token"
             v-model="joinForm.token"
@@ -186,34 +261,49 @@
 
 <script setup lang="ts">
 /**
- * 小组入口页。
- *
- * 后端暂无「小组列表」公开接口，因此这里不做假列表：
- * 展示本地记录过的最近访问小组，并提供「创建 / 按 ID 加入 / 邀请链接直达」三条入口。
- * 邀请链接由收件箱的小组邀请卡片带过来（query: groupId + token）。
+ * 小组入口页：我的小组（/quiz/groups/mine）+ 发现小组（/quiz/groups/cursor）+ 创建 / 加入。
+ * 邀请链接由收件箱或引荐链接带入（query: groupId + token），打开后确认即可加入。
  */
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import { ArrowRight, Plus, Promotion, Refresh } from '@element-plus/icons-vue'
 import AppNavBar from '@/components/layout/AppNavBar.vue'
 import groupApi, {
+  GROUP_ROLE_LABELS,
   GROUP_TYPE_HINTS,
   GROUP_TYPE_LABELS,
+  type DiscoverGroup,
+  type GroupCursorPage,
   type GroupInfo,
+  type GroupMemberRole,
+  type GroupMembership,
   type GroupType,
+  type UserGroup,
 } from '@/api/groupApi'
 import { errorText, isLocalFailure, unwrap } from '@/api/request'
 import { logWarn } from '@/utils/logger'
-import { listRecentGroups, rememberRecentGroup, type RecentGroup } from '@/utils/recentGroups'
 
 const route = useRoute()
 const router = useRouter()
 
 const GROUP_TYPES: GroupType[] = ['FREE', 'APPROVAL', 'INVITE']
 
-const recentGroups = ref<RecentGroup[]>([])
+const myGroups = ref<UserGroup[]>([])
+const myLoading = ref(false)
+const myError = ref('')
+
+const discoverGroups = ref<DiscoverGroup[]>([])
+const discoverLoading = ref(false)
+const discoverError = ref('')
+const discoverHasNext = ref(false)
+const discoverNextCursor = ref<string | null>(null)
+let discoverSeq = 0
+
+const quickJoiningId = ref('')
+
+const joinedIds = computed(() => new Set(myGroups.value.map((item) => String(item.groupId))))
 
 const createVisible = ref(false)
 const creating = ref(false)
@@ -238,13 +328,10 @@ const joinForm = reactive({ groupId: '', token: '' })
 let previewSeq = 0
 
 onMounted(() => {
-  reloadRecent()
+  void loadMyGroups()
+  void loadDiscover(true)
   openJoinFromQuery()
 })
-
-function reloadRecent() {
-  recentGroups.value = listRecentGroups()
-}
 
 function openGroup(groupId: string) {
   router.push(`/groups/${groupId}`)
@@ -258,12 +345,76 @@ function avatarText(name: string) {
   return (name || '小组').slice(0, 2)
 }
 
-function formatVisited(timestamp: number) {
-  const diff = Date.now() - timestamp
-  if (diff < 60_000) return '刚刚'
-  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} 分钟前`
-  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)} 小时前`
-  return new Date(timestamp).toLocaleDateString('zh-CN')
+function roleTagType(role: GroupMemberRole) {
+  if (role === 'ROOT') return 'warning'
+  if (role === 'ADMIN') return 'success'
+  return 'info'
+}
+
+function formatDate(value?: string | null) {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return date.toLocaleDateString('zh-CN')
+}
+
+async function loadMyGroups(silent = true) {
+  myLoading.value = true
+  myError.value = ''
+  try {
+    const result = await groupApi.listMyGroups(silent)
+    const rows = unwrap<UserGroup[]>(result, [])
+    myGroups.value = Array.isArray(rows)
+      ? rows.map((row) => ({
+          groupId: String(row.groupId),
+          groupName: row.groupName || `小组 ${row.groupId}`,
+          role: row.role || 'MEMBER',
+          memberCount: Number(row.memberCount || 0),
+          joinTime: row.joinTime ?? null,
+        }))
+      : []
+  } catch (error) {
+    myError.value = errorText(error, '加载我的小组失败，请稍后重试')
+    logWarn('加载我的小组失败:', error)
+  } finally {
+    myLoading.value = false
+  }
+}
+
+async function loadDiscover(reset: boolean) {
+  if (discoverLoading.value) return
+  const requestId = ++discoverSeq
+  discoverLoading.value = true
+  discoverError.value = ''
+  try {
+    const result = await groupApi.listGroups({
+      pageSize: 20,
+      lastGroupId: reset ? null : discoverNextCursor.value,
+    }, true)
+    if (requestId !== discoverSeq) return
+    const page = unwrap<GroupCursorPage | null>(result, null)
+    const records = Array.isArray(page?.records)
+      ? page!.records.map((row) => ({
+          groupId: String(row.groupId),
+          groupName: row.groupName || `小组 ${row.groupId}`,
+          groupDescription: row.groupDescription ?? null,
+          ownerId: row.ownerId == null ? null : String(row.ownerId),
+          groupType: row.groupType || 'FREE',
+          memberCount: Number(row.memberCount || 0),
+          ownerNickName: row.ownerNickName ?? null,
+          ownerAvatarUrl: row.ownerAvatarUrl ?? null,
+        }))
+      : []
+    discoverGroups.value = reset ? records : [...discoverGroups.value, ...records]
+    discoverNextCursor.value = page?.nextCursor == null ? null : String(page.nextCursor)
+    discoverHasNext.value = Boolean(page?.hasNext)
+  } catch (error) {
+    if (requestId !== discoverSeq) return
+    discoverError.value = errorText(error, '加载小组列表失败，请稍后重试')
+    logWarn('加载小组列表失败:', error)
+  } finally {
+    if (requestId === discoverSeq) discoverLoading.value = false
+  }
 }
 
 function openCreate() {
@@ -297,10 +448,10 @@ async function submitCreate() {
     ElMessage.success('小组创建成功')
     createVisible.value = false
     if (group?.groupId) {
-      rememberRecentGroup(group)
       router.push(`/groups/${group.groupId}`)
     } else {
-      reloadRecent()
+      void loadMyGroups()
+      void loadDiscover(true)
     }
   } catch (error) {
     if (isLocalFailure(error)) {
@@ -374,6 +525,35 @@ async function previewGroup() {
   }
 }
 
+function joinResultMessage(groupType: GroupType, membership: GroupMembership | null) {
+  if (membership?.joinStatus === 'PENDING' || (!membership && groupType === 'APPROVAL')) {
+    return '入组申请已提交，等待管理员审批'
+  }
+  return '已加入小组'
+}
+
+async function quickJoin(group: DiscoverGroup) {
+  if (group.groupType === 'INVITE') {
+    openJoin({ groupId: String(group.groupId) })
+    return
+  }
+  const targetId = String(group.groupId)
+  quickJoiningId.value = targetId
+  try {
+    const result = await groupApi.joinGroup(targetId)
+    const membership = unwrap<GroupMembership | null>(result, null)
+    ElMessage.success(joinResultMessage(group.groupType, membership))
+    await loadMyGroups(false)
+    void loadDiscover(true)
+  } catch (error) {
+    if (isLocalFailure(error)) {
+      ElMessage.error(errorText(error, '加入小组失败'))
+    }
+  } finally {
+    quickJoiningId.value = ''
+  }
+}
+
 async function submitJoin() {
   // 输入框和预览必须指向同一个小组，否则先重新查询再提交。
   if (
@@ -386,17 +566,15 @@ async function submitJoin() {
 
   const group = joinPreview.value
   if (group.groupType === 'INVITE' && !joinForm.token.trim()) {
-    ElMessage.warning('该小组需要邀请码，请向管理员获取')
+    ElMessage.warning('该小组需要邀请码或邀请链接，请向管理员获取')
     return
   }
 
   joining.value = true
   try {
-    await groupApi.joinGroup(group.groupId, joinForm.token.trim() || undefined)
-    ElMessage.success(
-      group.groupType === 'APPROVAL' ? '入组申请已提交，等待管理员审批' : '已加入小组',
-    )
-    rememberRecentGroup(group)
+    const result = await groupApi.joinGroup(group.groupId, joinForm.token.trim() || undefined)
+    const membership = unwrap<GroupMembership | null>(result, null)
+    ElMessage.success(joinResultMessage(group.groupType, membership))
     joinVisible.value = false
     router.push(`/groups/${group.groupId}`)
   } catch (error) {
@@ -455,8 +633,9 @@ async function submitJoin() {
   flex: 0 0 auto;
 }
 
-.join-error {
-  margin-bottom: 4px;
+.join-error,
+.load-error {
+  margin-bottom: 12px;
 }
 
 .panel {
@@ -491,6 +670,10 @@ async function submitJoin() {
   font-size: 13px;
 }
 
+.section-body {
+  min-height: 80px;
+}
+
 .group-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -513,6 +696,10 @@ async function submitJoin() {
   border-color: var(--cw-brand-border);
   box-shadow: var(--cw-shadow-card);
   transform: translateY(-1px);
+}
+
+.discover-card {
+  align-items: flex-start;
 }
 
 .group-avatar {
@@ -542,6 +729,7 @@ async function submitJoin() {
 .group-title-row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   min-width: 0;
 }
@@ -556,6 +744,15 @@ async function submitJoin() {
   white-space: nowrap;
 }
 
+.group-desc-line {
+  margin: 6px 0 0;
+  overflow: hidden;
+  color: var(--cw-text-2);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .group-meta {
   margin: 7px 0 0;
   display: flex;
@@ -565,9 +762,22 @@ async function submitJoin() {
   font-size: 12px;
 }
 
+.group-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
 .group-arrow {
   flex: 0 0 auto;
   color: var(--cw-text-faint);
+}
+
+.load-more {
+  padding: 16px 0 4px;
+  display: flex;
+  justify-content: center;
 }
 
 .guide-grid {
@@ -724,6 +934,15 @@ async function submitJoin() {
 
   .panel {
     padding: 18px 16px;
+  }
+
+  .discover-card {
+    flex-wrap: wrap;
+  }
+
+  .group-card-actions {
+    width: 100%;
+    justify-content: flex-end;
   }
 
   .guide-grid {

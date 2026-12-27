@@ -41,7 +41,6 @@ const ROUTES = [
   { path: '/favorites', expect: ['.app-navbar', '.main-container'] },
   { path: '/plan', expect: ['.app-navbar', '.main-container'] },
   { path: '/notes', expect: ['.app-navbar', '.main-container', '.editor-panel'] },
-  { path: '/report', expect: ['.app-navbar', '.report'] },
   { path: '/review', expect: ['.app-navbar', '.review-shell'] },
   { path: '/inbox', expect: ['.app-navbar', '.inbox-page'] },
   { path: '/discuss', expect: ['.app-navbar', '.discussion-shell'] },

@@ -23,7 +23,9 @@
               <h1>{{ group.groupName }}</h1>
               <el-tag size="small" effect="plain">{{ GROUP_TYPE_LABELS[group.groupType] }}</el-tag>
               <el-tag v-if="isOwner" size="small" type="warning" effect="plain">组长</el-tag>
+              <el-tag v-else-if="isAdmin" size="small" type="success" effect="plain">管理员</el-tag>
               <el-tag v-else-if="isMember" size="small" type="success" effect="plain">已加入</el-tag>
+              <el-tag v-else-if="memberState === 'pending'" size="small" type="info" effect="plain">待审批</el-tag>
             </div>
             <p class="group-desc">{{ group.groupDescription || '暂无小组简介' }}</p>
             <div class="group-meta">
@@ -34,8 +36,9 @@
           </div>
 
           <div class="group-actions">
-            <template v-if="isOwner">
+            <template v-if="canManage">
               <el-button :icon="Edit" @click="openEdit">编辑</el-button>
+              <el-button :icon="Bell" @click="openBroadcast">广播</el-button>
               <el-button
                 v-if="group.groupType === 'INVITE'"
                 :icon="Promotion"
@@ -54,10 +57,11 @@
               退出小组
             </el-button>
             <el-button
-              v-else-if="memberState === 'non-member' && approvalSubmitted"
-              disabled
+              v-else-if="memberState === 'pending'"
+              :loading="canceling"
+              @click="cancelApplication"
             >
-              已提交申请
+              撤销申请
             </el-button>
             <el-button
               v-else-if="memberState === 'non-member'"
@@ -65,12 +69,12 @@
               :loading="joining"
               @click="handleJoin"
             >
-              {{ group.groupType === 'APPROVAL' ? '申请加入' : '加入小组' }}
+              {{ joinButtonLabel }}
             </el-button>
             <el-button
               v-else-if="memberState === 'unknown'"
               :icon="Refresh"
-              :loading="membershipChecking"
+              :loading="loading"
               @click="loadGroup"
             >
               重新检查
@@ -78,8 +82,13 @@
           </div>
         </div>
 
+        <div v-if="memberState === 'pending'" class="join-strip">
+          <p>入组申请已提交，等待组长或管理员审批；在通过前可以撤销申请。</p>
+        </div>
+
         <div v-if="memberState === 'non-member'" class="join-strip">
           <p>{{ GROUP_TYPE_HINTS[group.groupType] }}</p>
+          <p v-if="applicationRejected" class="join-tip">上次申请未通过，可以重新提交申请。</p>
           <div v-if="group.groupType === 'INVITE'" class="join-token-row">
             <el-input
               v-model="joinToken"
@@ -87,18 +96,7 @@
               placeholder="6 位数字邀请码"
               class="join-token-input"
             />
-            <span class="join-token-hint">邀请码由组内管理员通过站内信发送</span>
-          </div>
-          <p v-if="approvalSubmitted" class="join-tip">
-            入组申请已提交，等待组长或管理员审批。审批接口暂未开放，请联系组长处理。
-          </p>
-          <p v-else-if="group.groupType === 'APPROVAL'" class="join-tip">
-            申请提交后需要组长或管理员审批；当前后端尚未开放审批接口，请联系组长处理。
-          </p>
-          <div v-if="approvalSubmitted" class="join-token-row">
-            <el-button size="small" :loading="canceling" @click="cancelApplication">
-              撤销申请
-            </el-button>
+            <span class="join-token-hint">支持站内信邀请码或管理员分享的邀请链接</span>
           </div>
         </div>
       </section>
@@ -111,7 +109,7 @@
                 <strong>{{ questions.length }}</strong>
                 <span> 道题目</span>
               </div>
-              <el-button type="primary" :icon="Plus" @click="openAddQuestion">添加题目</el-button>
+              <el-button v-if="canManageQuestions" type="primary" :icon="Plus" @click="openAddQuestion">添加题目</el-button>
             </div>
 
             <el-empty
@@ -147,15 +145,25 @@
                     <span v-if="item.dto.tags" class="question-tags">{{ item.dto.tags }}</span>
                   </div>
                 </div>
-                <el-button
-                  v-if="canManageQuestions"
-                  text
-                  type="danger"
-                  :icon="Delete"
-                  @click.stop="removeQuestion(item)"
-                >
-                  移除
-                </el-button>
+                <div v-if="canManageQuestions" class="question-actions" @click.stop>
+                  <el-button
+                    v-if="item.dto.status === 3"
+                    text
+                    type="primary"
+                    :icon="Edit"
+                    @click="openEditQuestion(item)"
+                  >
+                    编辑
+                  </el-button>
+                  <el-button
+                    text
+                    type="danger"
+                    :icon="Delete"
+                    @click="removeQuestion(item)"
+                  >
+                    移除
+                  </el-button>
+                </div>
               </article>
 
               <div v-if="questionsHasNext" class="load-more">
@@ -187,6 +195,8 @@
                 :data="submitRecords"
                 stripe
                 class="record-table"
+                row-class-name="clickable-row"
+                @row-click="openSubmission"
               >
                 <el-table-column label="题目" min-width="220">
                   <template #default="{ row }">
@@ -213,6 +223,11 @@
                 <el-table-column label="提交时间" width="190">
                   <template #default="{ row }">{{ formatDate(row.createTime) }}</template>
                 </el-table-column>
+                <el-table-column label="操作" width="110">
+                  <template #default="{ row }">
+                    <el-button text type="primary" @click.stop="openSubmission(row)">查看代码</el-button>
+                  </template>
+                </el-table-column>
               </el-table>
 
               <div v-if="submissionsHasNext" class="load-more">
@@ -226,6 +241,109 @@
                 </el-button>
               </div>
             </template>
+          </el-tab-pane>
+
+          <el-tab-pane label="成员" name="members">
+            <div class="question-toolbar">
+              <div>
+                <strong>{{ members.length }}</strong>
+                <span> 名成员</span>
+                <span v-if="canManage && pendingMembers.length"> · {{ pendingMembers.length }} 条待审批</span>
+              </div>
+              <el-button text type="primary" :icon="Refresh" :loading="membersLoading" @click="loadMembers">刷新</el-button>
+            </div>
+
+            <div v-loading="membersLoading" class="members-body">
+              <template v-if="canManage && pendingMembers.length">
+                <h3 class="member-section-title">待审批申请</h3>
+                <div class="member-list">
+                  <article v-for="member in pendingMembers" :key="member.groupMemberId" class="member-row pending">
+                    <el-avatar :size="36" :src="normalizeAvatarUrl(member.avatarUrl)">
+                      {{ avatarText(member.nickName || '用户') }}
+                    </el-avatar>
+                    <div class="member-main">
+                      <strong>{{ member.nickName || `用户 ${member.userId}` }}</strong>
+                      <span>用户 ID：{{ member.userId }}</span>
+                    </div>
+                    <div class="member-actions">
+                      <el-button
+                        size="small"
+                        type="primary"
+                        :loading="approvingId === member.groupMemberId"
+                        @click="handleApprove(member, true)"
+                      >
+                        通过
+                      </el-button>
+                      <el-button
+                        size="small"
+                        plain
+                        type="danger"
+                        :loading="approvingId === member.groupMemberId"
+                        @click="handleApprove(member, false)"
+                      >
+                        拒绝
+                      </el-button>
+                    </div>
+                  </article>
+                </div>
+              </template>
+
+              <h3 class="member-section-title">已加入成员</h3>
+              <div class="member-list">
+                <article v-for="member in members" :key="member.groupMemberId" class="member-row">
+                  <el-avatar :size="36" :src="normalizeAvatarUrl(member.avatarUrl)">
+                    {{ avatarText(member.nickName || '用户') }}
+                  </el-avatar>
+                  <div class="member-main">
+                    <strong>
+                      {{ member.nickName || `用户 ${member.userId}` }}
+                      <el-tag size="small" :type="roleTagType(member.role)" effect="plain">
+                        {{ GROUP_ROLE_LABELS[member.role] }}
+                      </el-tag>
+                      <el-tag v-if="isSelf(member)" size="small" type="info" effect="plain">我</el-tag>
+                    </strong>
+                    <span>用户 ID：{{ member.userId }}<template v-if="member.joinTime"> · 加入于 {{ formatDate(member.joinTime) }}</template></span>
+                  </div>
+                  <div class="member-actions">
+                    <template v-if="canManageMember(member)">
+                      <el-button
+                        v-if="isOwner && member.role !== 'ROOT'"
+                        size="small"
+                        :loading="roleUpdatingId === member.userId"
+                        @click="toggleRole(member)"
+                      >
+                        {{ member.role === 'ADMIN' ? '取消管理员' : '设为管理员' }}
+                      </el-button>
+                      <el-button
+                        v-if="canKick(member)"
+                        size="small"
+                        plain
+                        type="danger"
+                        :loading="kickingId === member.userId"
+                        @click="handleKick(member)"
+                      >
+                        移除
+                      </el-button>
+                    </template>
+                  </div>
+                </article>
+              </div>
+
+              <template v-if="canManage && rejectedMembers.length">
+                <h3 class="member-section-title">已拒绝申请</h3>
+                <div class="member-list">
+                  <article v-for="member in rejectedMembers" :key="member.groupMemberId" class="member-row muted">
+                    <el-avatar :size="36" :src="normalizeAvatarUrl(member.avatarUrl)">
+                      {{ avatarText(member.nickName || '用户') }}
+                    </el-avatar>
+                    <div class="member-main">
+                      <strong>{{ member.nickName || `用户 ${member.userId}` }}</strong>
+                      <span>用户 ID：{{ member.userId }}</span>
+                    </div>
+                  </article>
+                </div>
+              </template>
+            </div>
           </el-tab-pane>
 
           <el-tab-pane label="小组信息" name="about">
@@ -248,6 +366,10 @@
             </p>
           </el-tab-pane>
         </el-tabs>
+      </section>
+
+      <section v-else-if="group && memberState === 'pending'" class="panel locked-panel">
+        <el-empty description="申请审批通过后即可查看小组题库与组内提交记录" :image-size="88" />
       </section>
 
       <section v-else-if="group && memberState === 'non-member'" class="panel locked-panel">
@@ -285,14 +407,14 @@
       </template>
     </el-dialog>
 
-    <!-- 添加题目 -->
-    <el-dialog v-model="addVisible" title="添加题目" width="620px">
-      <el-radio-group v-model="addMode" class="add-mode">
+    <!-- 添加/编辑题目 -->
+    <el-dialog v-model="addVisible" :title="questionEditingId ? '编辑题目' : '添加题目'" width="620px">
+      <el-radio-group v-if="!questionEditingId" v-model="addMode" class="add-mode">
         <el-radio-button value="platform">引用平台题目</el-radio-button>
         <el-radio-button value="custom">自建题目</el-radio-button>
       </el-radio-group>
 
-      <div v-if="addMode === 'platform'" class="add-form">
+      <div v-if="!questionEditingId && addMode === 'platform'" class="add-form">
         <el-form label-position="top">
           <el-form-item label="平台题目 ID" required>
             <el-input-number v-model="addForm.questionId" :min="1" :controls="false" placeholder="例如 1024" />
@@ -343,14 +465,32 @@
       <template #footer>
         <div class="dialog-footer">
           <el-button @click="addVisible = false">取消</el-button>
-          <el-button type="primary" :loading="adding" @click="submitAddQuestion">添加</el-button>
+          <el-button type="primary" :loading="adding" @click="submitQuestion">
+            {{ questionEditingId ? '保存' : '添加' }}
+          </el-button>
         </div>
       </template>
     </el-dialog>
 
     <!-- 邀请成员 -->
-    <el-dialog v-model="inviteVisible" title="邀请成员" width="520px">
+    <el-dialog v-model="inviteVisible" title="邀请成员" width="540px">
       <div class="invite-body">
+        <section class="invite-link-section">
+          <div class="invite-link-head">
+            <div>
+              <strong>邀请链接</strong>
+              <p>24 小时内有效、仅可使用一次；每个小组最多保留 20 个有效链接。</p>
+            </div>
+            <el-button size="small" :loading="linkGenerating" @click="generateInviteLink">生成链接</el-button>
+          </div>
+          <div v-if="inviteLink" class="invite-link-row">
+            <el-input ref="inviteLinkInput" v-model="inviteLink" readonly />
+            <el-button :icon="CopyDocument" @click="copyInviteLink">复制</el-button>
+          </div>
+        </section>
+
+        <div class="invite-divider"><span>或发送站内信邀请</span></div>
+
         <div class="invite-search">
           <el-input
             v-model="inviteKeyword"
@@ -406,26 +546,88 @@
         </div>
       </template>
     </el-dialog>
+
+    <!-- 发送广播 -->
+    <el-dialog v-model="broadcastVisible" title="发送小组广播" width="500px">
+      <el-form label-position="top">
+        <el-form-item label="广播内容" required>
+          <el-input
+            v-model="broadcastText"
+            type="textarea"
+            :rows="5"
+            maxlength="500"
+            show-word-limit
+            placeholder="输入要发送给全体组员的消息"
+          />
+        </el-form-item>
+      </el-form>
+      <p class="form-tip">广播会以站内信发送给除你之外的全部已加入成员。</p>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button @click="broadcastVisible = false">取消</el-button>
+          <el-button type="primary" :loading="broadcasting" @click="submitBroadcast">发送广播</el-button>
+        </div>
+      </template>
+    </el-dialog>
+
+    <!-- 提交详情 -->
+    <el-dialog v-model="submissionVisible" title="提交详情" width="720px">
+      <div v-loading="submissionLoading" class="submission-detail">
+        <template v-if="submissionDetail">
+          <div class="submission-meta">
+            <strong>{{ submissionDetail.questionTitle || `题目 ${submissionDetail.questionId}` }}</strong>
+            <el-tag size="small" :type="statusTagType(submissionDetail.submitStatus)">
+              {{ submissionDetail.submitStatus || 'PENDING' }}
+            </el-tag>
+            <span v-if="submissionDetail.language">语言：{{ submissionDetail.language }}</span>
+            <span v-if="submissionDetail.timeUsed != null">耗时：{{ submissionDetail.timeUsed }}ms</span>
+            <span v-if="submissionDetail.memoryUsed != null">内存：{{ submissionDetail.memoryUsed }}KB</span>
+            <span v-if="submissionDetail.submitTime || submissionDetail.createTime">
+              提交时间：{{ formatDate(submissionDetail.submitTime || submissionDetail.createTime || '') }}
+            </span>
+          </div>
+          <pre class="submission-code">{{ submissionDetail.submitContent || '（无代码内容）' }}</pre>
+        </template>
+        <el-empty v-else-if="!submissionLoading" description="没有可显示的提交内容" :image-size="72" />
+      </div>
+    </el-dialog>
+
+    <!-- 退出小组（组长选择继承人） -->
+    <el-dialog v-model="leaveDialogVisible" title="退出小组" width="460px">
+      <p class="leave-tip">你是小组组长，退出前请选择新的组长；如果不选择，系统会自动把组长转交给其他成员。</p>
+      <el-select v-model="leaveHeirId" placeholder="选择新的组长（可选）" clearable class="leave-select">
+        <el-option
+          v-for="member in leaveCandidates"
+          :key="member.userId"
+          :label="member.nickName || `用户 ${member.userId}`"
+          :value="member.userId"
+        />
+      </el-select>
+      <p class="form-tip">如果是最后一名成员退出，小组及其自建题目会被一并清理。</p>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button @click="leaveDialogVisible = false">取消</el-button>
+          <el-button type="danger" :loading="leaving" @click="confirmLeave">确认退出</el-button>
+        </div>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
 /**
- * 小组详情页。
- *
- * 后端当前暴露的能力：小组基础信息、题库增删查、加入/退出、邀请码邀请、组内提交记录。
- * 没有「成员列表 / 待审批列表 / 广播」公开接口，因此页面上：
- *  - 成员身份用「题库列表是否可读」探测（非成员返回 4041101）；
- *  - 管理员角色无法从接口取得，管理入口只对组长（group.userId == 当前用户）展示，
- *    ADMIN 仍可通过接口操作，只是前端不显示入口；
- *  - APPROVAL 小组会提示审批接口尚未开放。
+ * 小组详情页：小组信息、成员与审批、角色/踢人、广播、邀请链接/站内信邀请、
+ * 小组题库增删改、组内提交记录与详情。权限一律以 /membership 返回的成员角色为准。
  */
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import type { InputInstance } from 'element-plus'
 import {
   ArrowLeft,
+  Bell,
   Check,
+  CopyDocument,
   Delete,
   Edit,
   Plus,
@@ -434,14 +636,20 @@ import {
 } from '@element-plus/icons-vue'
 import AppNavBar from '@/components/layout/AppNavBar.vue'
 import groupApi, {
+  GROUP_ROLE_LABELS,
   GROUP_TYPE_HINTS,
   GROUP_TYPE_LABELS,
   type GroupInfo,
+  type GroupMember,
+  type GroupMemberRole,
+  type GroupMembership,
   type GroupQuestionBrief,
   type GroupQuestionCursorPage,
+  type GroupQuestionDetail,
   type GroupQuestionItem,
   type GroupQuestionPayload,
   type GroupSubmitRecord,
+  type GroupSubmitRecordDetail,
   type GroupSubmitRecordPage,
   type GroupType,
 } from '@/api/groupApi'
@@ -451,11 +659,10 @@ import { errorText, isLocalFailure, unwrap } from '@/api/request'
 import { logWarn } from '@/utils/logger'
 import { normalizeAvatarUrl } from '@/utils/avatar'
 import { useUserStore } from '@/stores/User'
-import { forgetRecentGroup, rememberRecentGroup } from '@/utils/recentGroups'
 
 type TagType = 'success' | 'warning' | 'danger' | 'info'
-type MemberState = 'checking' | 'member' | 'non-member' | 'unknown'
-type TabKey = 'questions' | 'submissions' | 'about'
+type MemberState = 'checking' | 'member' | 'pending' | 'non-member' | 'unknown'
+type TabKey = 'questions' | 'submissions' | 'members' | 'about'
 
 const GROUP_TYPES: GroupType[] = ['FREE', 'APPROVAL', 'INVITE']
 
@@ -471,48 +678,36 @@ const groupId = computed(() => {
 const loading = ref(false)
 const loadError = ref('')
 const group = ref<GroupInfo | null>(null)
-const isOwner = ref(false)
+const membership = ref<GroupMembership | null>(null)
 const memberState = ref<MemberState>('checking')
-const isMember = computed(() => memberState.value === 'member')
-const canManageQuestions = computed(() => isOwner.value)
-const membershipChecking = computed(() => memberState.value === 'checking')
+const applicationRejected = ref(false)
 const joining = ref(false)
 const leaving = ref(false)
 const canceling = ref(false)
 const joinToken = ref('')
-/** APPROVAL 小组 join 成功只代表「申请已提交」，接口无法区分 PENDING/APPROVED。 */
-const approvalSubmitted = ref(false)
 const activeTab = ref<TabKey>('questions')
+
+const isMember = computed(() => memberState.value === 'member')
+const role = computed<GroupMemberRole | null>(() =>
+  isMember.value ? membership.value?.role ?? null : null,
+)
+const isOwner = computed(() => role.value === 'ROOT')
+const isAdmin = computed(() => role.value === 'ADMIN')
+const canManage = computed(() => isOwner.value || isAdmin.value)
+const canManageQuestions = computed(() => canManage.value)
+const joinButtonLabel = computed(() => {
+  if (!group.value) return '加入小组'
+  if (group.value.groupType === 'APPROVAL') return applicationRejected.value ? '重新申请' : '申请加入'
+  if (group.value.groupType === 'INVITE') return '使用邀请码加入'
+  return '加入小组'
+})
 
 // 组件会在路由参数变化时复用；用序号丢弃旧请求，避免慢响应覆盖新小组的数据。
 let groupLoadSeq = 0
 let questionLoadSeq = 0
 let submissionLoadSeq = 0
+let memberLoadSeq = 0
 let inviteSearchSeq = 0
-
-const currentUserId = () => String(userStore.getUserId || 'guest')
-
-/** APPROVAL 的「已申请」后端无法查询，这里按用户 + 小组在本地记住，刷新后仍能提示。 */
-function pendingKey(targetGroupId: string) {
-  return `codewise_group_pending_${currentUserId()}_${targetGroupId}`
-}
-
-function readPending(targetGroupId: string) {
-  try {
-    return localStorage.getItem(pendingKey(targetGroupId)) === '1'
-  } catch {
-    return false
-  }
-}
-
-function writePending(targetGroupId: string, pending: boolean) {
-  try {
-    if (pending) localStorage.setItem(pendingKey(targetGroupId), '1')
-    else localStorage.removeItem(pendingKey(targetGroupId))
-  } catch {
-    // 本地存储不可用时只影响刷新后的提示
-  }
-}
 
 const questions = ref<GroupQuestionItem[]>([])
 const questionsLoading = ref(false)
@@ -525,9 +720,19 @@ const submissionsHasNext = ref(false)
 const submissionsNextCursor = ref<string | null>(null)
 const submissionsLoaded = ref(false)
 
+const members = ref<GroupMember[]>([])
+const pendingMembers = ref<GroupMember[]>([])
+const rejectedMembers = ref<GroupMember[]>([])
+const membersLoading = ref(false)
+const membersLoaded = ref(false)
+const approvingId = ref('')
+const kickingId = ref('')
+const roleUpdatingId = ref('')
+
 const addVisible = ref(false)
 const adding = ref(false)
 const addMode = ref<'platform' | 'custom'>('platform')
+const questionEditingId = ref<string | null>(null)
 const addForm = reactive({
   questionId: undefined as number | undefined,
   title: '',
@@ -557,10 +762,24 @@ const inviteKeyword = ref('')
 const inviteResults = ref<UserDto[]>([])
 const inviteTarget = ref<UserDto | null>(null)
 const inviteContent = ref('')
+const inviteLink = ref('')
+const inviteLinkInput = ref<InputInstance>()
+const linkGenerating = ref(false)
+
+const broadcastVisible = ref(false)
+const broadcastText = ref('')
+const broadcasting = ref(false)
+
+const submissionVisible = ref(false)
+const submissionLoading = ref(false)
+const submissionDetail = ref<GroupSubmitRecordDetail | null>(null)
+
+const leaveDialogVisible = ref(false)
+const leaveCandidates = ref<GroupMember[]>([])
+const leaveHeirId = ref('')
 
 onMounted(() => {
-  const rawToken = Array.isArray(route.query.token) ? route.query.token[0] : route.query.token
-  if (rawToken) joinToken.value = String(rawToken)
+  readTokenFromQuery()
   void loadGroup()
 })
 
@@ -568,35 +787,59 @@ watch(activeTab, (tab) => {
   if (tab === 'submissions' && !submissionsLoaded.value) {
     void loadSubmissions(true)
   }
+  if (tab === 'members' && !membersLoaded.value) {
+    void loadMembers()
+  }
 })
 
 // 组件按路由 name 复用：直接在两个小组之间前进/后退时不会重新挂载，需要手动换数据。
 watch(groupId, (value, previous) => {
   if (!value || value === previous) return
-  // 先让所有进行中的请求作废，再清空页面数据。
   groupLoadSeq += 1
   questionLoadSeq += 1
   submissionLoadSeq += 1
+  memberLoadSeq += 1
   inviteSearchSeq += 1
   group.value = null
+  membership.value = null
   loadError.value = ''
+  applicationRejected.value = false
+  memberState.value = 'checking'
   questions.value = []
+  members.value = []
+  pendingMembers.value = []
+  rejectedMembers.value = []
   submitRecords.value = []
-  // 旧请求的 finally 因序号已变化不会再执行，这里主动复位加载态。
   questionsLoading.value = false
   submissionsLoading.value = false
+  membersLoading.value = false
   questionsHasNext.value = false
   submissionsHasNext.value = false
+  membersLoaded.value = false
+  submissionsLoaded.value = false
   questionNextCursor.value = null
   submissionsNextCursor.value = null
-  submissionsLoaded.value = false
-  approvalSubmitted.value = false
+  joinToken.value = ''
+  readTokenFromQuery()
   activeTab.value = 'questions'
   void loadGroup()
 })
 
+function readTokenFromQuery() {
+  const raw = Array.isArray(route.query.token) ? route.query.token[0] : route.query.token
+  if (raw) joinToken.value = String(raw)
+}
+
 function backToGroups() {
   router.push('/groups')
+}
+
+function applyMembership(next: GroupMembership | null) {
+  membership.value = next
+  applicationRejected.value = next?.joinStatus === 'REJECTED'
+  if (next?.joinStatus === 'APPROVED') memberState.value = 'member'
+  else if (next?.joinStatus === 'PENDING') memberState.value = 'pending'
+  else memberState.value = 'non-member'
 }
 
 async function loadGroup() {
@@ -620,46 +863,45 @@ async function loadGroup() {
       return
     }
     group.value = info
-    isOwner.value = String(info.userId) === String(userStore.getUserId || '')
-    rememberRecentGroup(info)
-    await probeMembership(targetGroupId, requestId)
+    try {
+      const memRes = await groupApi.getMembership(targetGroupId, true)
+      if (requestId !== groupLoadSeq || targetGroupId !== groupId.value) return
+      applyMembership(unwrap<GroupMembership | null>(memRes, null))
+    } catch (error) {
+      if (requestId !== groupLoadSeq || targetGroupId !== groupId.value) return
+      membership.value = null
+      memberState.value = 'unknown'
+      logWarn('加载小组成员关系失败:', error)
+      return
+    }
+    if (membership.value?.joinStatus === 'APPROVED') {
+      await loadQuestions(true)
+    } else {
+      questions.value = []
+      questionsHasNext.value = false
+      questionNextCursor.value = null
+    }
   } catch (error) {
     if (requestId !== groupLoadSeq || targetGroupId !== groupId.value) return
     loadError.value = errorText(error, '小组信息加载失败，请稍后重试')
     memberState.value = 'unknown'
     logWarn('加载小组信息失败:', error)
   } finally {
-    // 只有最后一次请求能结束 loading，避免旧请求提前关掉新请求的加载态。
     if (requestId === groupLoadSeq) loading.value = false
   }
 }
 
-/**
- * 成员身份探测：题库列表是当前唯一「仅成员可读」的接口。
- *
- * 用 silent 请求，非成员返回 4041101 时不应弹全局错误；
- * 其他失败（网络/服务异常）标记为 unknown，不能误判成「未加入」。
- */
-async function probeMembership(targetGroupId: string, requestId: number) {
-  memberState.value = 'checking'
+async function refreshGroupInfo() {
+  const targetGroupId = groupId.value
+  if (!targetGroupId) return
   try {
-    const result = await groupApi.listQuestions(targetGroupId, { pageSize: 20 }, true)
-    if (requestId !== groupLoadSeq || targetGroupId !== groupId.value) return
-    const page = unwrap<GroupQuestionCursorPage | null>(result, null)
-    memberState.value = 'member'
-    approvalSubmitted.value = false
-    writePending(targetGroupId, false)
-    applyQuestionPage(page, true)
-  } catch (error) {
-    if (requestId !== groupLoadSeq || targetGroupId !== groupId.value) return
-    const bizCode = (error as { bizCode?: number } | null)?.bizCode
-    if (bizCode === 4041101) {
-      memberState.value = 'non-member'
-      approvalSubmitted.value = readPending(targetGroupId)
-    } else {
-      memberState.value = 'unknown'
-      logWarn('探测小组成员身份失败:', error)
+    const result = await groupApi.getGroup(targetGroupId, true)
+    const info = unwrap<GroupInfo | null>(result, null)
+    if (info && targetGroupId === groupId.value) {
+      group.value = { ...(group.value || info), ...info }
     }
+  } catch (error) {
+    logWarn('刷新小组信息失败:', error)
   }
 }
 
@@ -737,6 +979,72 @@ async function loadSubmissions(reset: boolean) {
   }
 }
 
+function mapMember(raw: any, fallbackRole: GroupMemberRole = 'MEMBER'): GroupMember {
+  return {
+    groupId: String(raw?.groupId ?? ''),
+    groupMemberId: String(raw?.groupMemberId ?? ''),
+    userId: String(raw?.userId ?? ''),
+    avatarUrl: raw?.avatarUrl ?? null,
+    nickName: raw?.nickName ?? null,
+    role: (raw?.role as GroupMemberRole) || fallbackRole,
+    joinTime: raw?.joinTime ?? null,
+  }
+}
+
+async function loadMembers() {
+  if (!isMember.value || membersLoading.value) return
+  const targetGroupId = groupId.value
+  const requestId = ++memberLoadSeq
+  membersLoading.value = true
+  try {
+    if (canManage.value) {
+      const [approvedRes, pendingRes, rejectedRes] = await Promise.all([
+        groupApi.listMembers(targetGroupId, 1, true),
+        groupApi.listMembers(targetGroupId, 0, true),
+        groupApi.listMembers(targetGroupId, 2, true),
+      ])
+      if (requestId !== memberLoadSeq || targetGroupId !== groupId.value) return
+      const approved = unwrap<GroupMember[]>(approvedRes, [])
+      const pending = unwrap<GroupMember[]>(pendingRes, [])
+      const rejected = unwrap<GroupMember[]>(rejectedRes, [])
+      members.value = Array.isArray(approved) ? approved.map((m) => mapMember(m)) : []
+      pendingMembers.value = Array.isArray(pending) ? pending.map((m) => mapMember(m)) : []
+      rejectedMembers.value = Array.isArray(rejected) ? rejected.map((m) => mapMember(m)) : []
+    } else {
+      const approvedRes = await groupApi.listMembers(targetGroupId, 1, true)
+      if (requestId !== memberLoadSeq || targetGroupId !== groupId.value) return
+      const approved = unwrap<GroupMember[]>(approvedRes, [])
+      members.value = Array.isArray(approved) ? approved.map((m) => mapMember(m)) : []
+      pendingMembers.value = []
+      rejectedMembers.value = []
+    }
+    membersLoaded.value = true
+  } catch (error) {
+    if (requestId === memberLoadSeq) {
+      logWarn('加载小组成员失败:', error)
+      ElMessage.error(errorText(error, '加载成员列表失败'))
+    }
+  } finally {
+    if (requestId === memberLoadSeq) membersLoading.value = false
+  }
+}
+
+function isSelf(member: GroupMember) {
+  return member.userId === String(userStore.getUserId || '')
+}
+
+function canManageMember(member: GroupMember) {
+  if (!canManage.value) return false
+  if (member.role === 'ROOT') return false
+  return true
+}
+
+function canKick(member: GroupMember) {
+  if (!canManage.value || isSelf(member) || member.role === 'ROOT') return false
+  if (isOwner.value) return true
+  return isAdmin.value && member.role === 'MEMBER'
+}
+
 function openQuestion(item: GroupQuestionItem) {
   router.push({
     name: 'group-question',
@@ -756,6 +1064,12 @@ function difficultyText(value?: number | null) {
 function difficultyTag(value?: number | null): TagType {
   const map: Record<number, TagType> = { 1: 'success', 2: 'warning', 3: 'danger' }
   return map[Number(value)] || 'info'
+}
+
+function roleTagType(value?: GroupMemberRole | null): TagType {
+  if (value === 'ROOT') return 'warning'
+  if (value === 'ADMIN') return 'success'
+  return 'info'
 }
 
 function passRateText(item: GroupQuestionBrief) {
@@ -783,18 +1097,24 @@ async function handleJoin() {
   const targetGroupId = groupId.value
   const targetGroupType = group.value.groupType
   if (targetGroupType === 'INVITE' && !joinToken.value.trim()) {
-    ElMessage.warning('该小组需要邀请码，请先填写')
+    ElMessage.warning('该小组需要邀请码或邀请链接，请先填写')
     return
   }
   joining.value = true
   try {
-    await groupApi.joinGroup(targetGroupId, joinToken.value.trim() || undefined)
+    const result = await groupApi.joinGroup(targetGroupId, joinToken.value.trim() || undefined)
     if (targetGroupId !== groupId.value) return
-    if (targetGroupType === 'APPROVAL') {
-      // 后端对所有成功路径都返回 data:true，无法区分 PENDING / APPROVED，
-      // 这里按「申请已提交」处理，不重新探测成员身份。
-      approvalSubmitted.value = true
-      writePending(targetGroupId, true)
+    const next = unwrap<GroupMembership | null>(result, null)
+    if (next?.joinStatus === 'PENDING') {
+      membership.value = next
+      applicationRejected.value = false
+      memberState.value = 'pending'
+      ElMessage.success('入组申请已提交，等待管理员审批')
+    } else if (next?.joinStatus === 'APPROVED') {
+      ElMessage.success('已加入小组')
+      await loadGroup()
+    } else if (targetGroupType === 'APPROVAL') {
+      memberState.value = 'pending'
       ElMessage.success('入组申请已提交，等待管理员审批')
     } else {
       ElMessage.success('已加入小组')
@@ -815,9 +1135,10 @@ async function cancelApplication() {
   canceling.value = true
   try {
     await groupApi.leaveGroup(targetGroupId)
-    writePending(targetGroupId, false)
-    if (targetGroupId === groupId.value) approvalSubmitted.value = false
-    ElMessage.success('已撤销入组申请')
+    if (targetGroupId === groupId.value) {
+      await loadGroup()
+      ElMessage.success('已撤销入组申请')
+    }
   } catch (error) {
     if (isLocalFailure(error)) {
       ElMessage.error(errorText(error, '撤销申请失败'))
@@ -829,21 +1150,59 @@ async function cancelApplication() {
 
 async function handleLeave() {
   if (!group.value) return
+  if (isOwner.value) {
+    await openLeaveDialog()
+    return
+  }
   try {
     await ElMessageBox.confirm(
-      '退出后将无法查看该小组题库。如果你是组长，会自动把组长转交给其他成员；如果你是最后一名成员，小组会被删除。',
+      '退出后将无法查看该小组题库。如果你是最后一名成员，小组会被删除。',
       '退出小组',
       { type: 'warning', confirmButtonText: '退出', cancelButtonText: '取消' },
     )
   } catch {
     return
   }
-  leaving.value = true
+  await doLeave()
+}
+
+async function openLeaveDialog() {
   const targetGroupId = groupId.value
   try {
-    await groupApi.leaveGroup(targetGroupId)
-    writePending(targetGroupId, false)
-    forgetRecentGroup(targetGroupId)
+    const res = await groupApi.listMembers(targetGroupId, 1, true)
+    const list = unwrap<GroupMember[]>(res, [])
+    leaveCandidates.value = (Array.isArray(list) ? list.map((m) => mapMember(m)) : [])
+      .filter((member) => member.userId !== String(userStore.getUserId || ''))
+    leaveHeirId.value = ''
+    if (leaveCandidates.value.length === 0) {
+      try {
+        await ElMessageBox.confirm(
+          '你是最后一名成员，退出后小组及其自建题目会被一并清理。确定退出吗？',
+          '退出小组',
+          { type: 'warning', confirmButtonText: '退出并清理', cancelButtonText: '取消' },
+        )
+      } catch {
+        return
+      }
+      await doLeave()
+      return
+    }
+    leaveDialogVisible.value = true
+  } catch (error) {
+    ElMessage.error(errorText(error, '加载成员列表失败'))
+  }
+}
+
+async function confirmLeave() {
+  await doLeave(leaveHeirId.value || undefined)
+  leaveDialogVisible.value = false
+}
+
+async function doLeave(lastRoot?: string) {
+  const targetGroupId = groupId.value
+  leaving.value = true
+  try {
+    await groupApi.leaveGroup(targetGroupId, lastRoot)
     ElMessage.success('已退出小组')
     router.replace('/groups')
   } catch (error) {
@@ -852,6 +1211,99 @@ async function handleLeave() {
     }
   } finally {
     leaving.value = false
+  }
+}
+
+async function handleApprove(member: GroupMember, approved: boolean) {
+  approvingId.value = member.groupMemberId
+  try {
+    await groupApi.approveMember(member.groupMemberId, approved)
+    ElMessage.success(approved ? '已通过该申请' : '已拒绝该申请')
+    await loadMembers()
+    await refreshGroupInfo()
+  } catch (error) {
+    if (isLocalFailure(error)) {
+      ElMessage.error(errorText(error, '审批失败'))
+    }
+  } finally {
+    approvingId.value = ''
+  }
+}
+
+async function toggleRole(member: GroupMember) {
+  const nextRole = member.role === 'ADMIN' ? 'MEMBER' : 'ADMIN'
+  roleUpdatingId.value = member.userId
+  try {
+    await groupApi.updateMemberRole(groupId.value, member.userId, nextRole)
+    ElMessage.success(nextRole === 'ADMIN' ? '已设为管理员' : '已取消管理员')
+    await loadMembers()
+  } catch (error) {
+    if (isLocalFailure(error)) {
+      ElMessage.error(errorText(error, '设置成员角色失败'))
+    }
+  } finally {
+    roleUpdatingId.value = ''
+  }
+}
+
+async function handleKick(member: GroupMember) {
+  try {
+    await ElMessageBox.confirm(
+      `确定把「${member.nickName || `用户 ${member.userId}`}」移出小组吗？`,
+      '移除成员',
+      { type: 'warning', confirmButtonText: '移除', cancelButtonText: '取消' },
+    )
+  } catch {
+    return
+  }
+  kickingId.value = member.userId
+  try {
+    await groupApi.kickMember(groupId.value, member.userId)
+    ElMessage.success('成员已移除')
+    await loadMembers()
+    await refreshGroupInfo()
+  } catch (error) {
+    if (isLocalFailure(error)) {
+      ElMessage.error(errorText(error, '移除成员失败'))
+    }
+  } finally {
+    kickingId.value = ''
+  }
+}
+
+async function openSubmission(row: GroupSubmitRecord) {
+  if (!row.groupSubmitRecordId) return
+  submissionDetail.value = null
+  submissionVisible.value = true
+  submissionLoading.value = true
+  try {
+    const result = await groupApi.getSubmitRecord(row.groupSubmitRecordId, true)
+    const raw = unwrap<GroupSubmitRecordDetail | any>(result, null)
+    if (!raw) {
+      ElMessage.warning('没有找到提交详情')
+      return
+    }
+    submissionDetail.value = {
+      submitRecordId: String(raw.submitRecordId ?? row.submitRecordId ?? ''),
+      questionId: String(raw.questionId ?? row.questionId ?? ''),
+      questionTitle: raw.questionTitle ?? row.questionTitle ?? '',
+      userId: raw.userId == null ? null : String(raw.userId),
+      submitTime: raw.submitTime ?? raw.createTime ?? row.createTime ?? null,
+      submitContent: raw.submitContent ?? null,
+      submitStatus: raw.submitStatus ?? raw.status ?? row.status ?? null,
+      timeUsed: raw.timeUsed ?? null,
+      memoryUsed: raw.memoryUsed ?? null,
+      judgeStatus: raw.judgeStatus ?? null,
+      language: raw.language ?? null,
+      submitScene: raw.submitScene ?? null,
+      createTime: raw.createTime ?? null,
+    }
+  } catch (error) {
+    submissionVisible.value = false
+    ElMessage.error(errorText(error, '加载提交详情失败'))
+    logWarn('加载小组提交详情失败:', error)
+  } finally {
+    submissionLoading.value = false
   }
 }
 
@@ -898,8 +1350,7 @@ async function submitEdit() {
   }
 }
 
-function openAddQuestion() {
-  addMode.value = 'platform'
+function resetQuestionForm() {
   addForm.questionId = undefined
   addForm.title = ''
   addForm.description = ''
@@ -911,12 +1362,47 @@ function openAddQuestion() {
   addForm.tags = ''
   addForm.timeLimit = 1000
   addForm.memoryLimit = 256
+}
+
+function openAddQuestion() {
+  questionEditingId.value = null
+  addMode.value = 'platform'
+  resetQuestionForm()
   addVisible.value = true
 }
 
-async function submitAddQuestion() {
+async function openEditQuestion(item: GroupQuestionItem) {
+  const targetGroupId = groupId.value
+  try {
+    const result = await groupApi.getQuestion(targetGroupId, item.groupQuestionId, true)
+    if (targetGroupId !== groupId.value) return
+    const detail = unwrap<GroupQuestionDetail | null>(result, null)
+    if (!detail?.questionDto) {
+      ElMessage.warning('题目不存在或无法读取')
+      return
+    }
+    const q = detail.questionDto
+    resetQuestionForm()
+    addForm.title = q.title || ''
+    addForm.description = q.description || ''
+    addForm.inputDesc = q.inputDesc || ''
+    addForm.outputDesc = q.outputDesc || ''
+    addForm.sampleInput = q.sampleInput || ''
+    addForm.sampleOutput = q.sampleOutput || ''
+    addForm.hint = q.hint || ''
+    addForm.tags = q.tags || ''
+    addForm.timeLimit = Number(q.timeLimit || 1000)
+    addForm.memoryLimit = Number(q.memoryLimit || 256)
+    questionEditingId.value = item.groupQuestionId
+    addVisible.value = true
+  } catch (error) {
+    ElMessage.error(errorText(error, '加载题目详情失败'))
+  }
+}
+
+async function submitQuestion() {
   let payload: GroupQuestionPayload
-  if (addMode.value === 'platform') {
+  if (!questionEditingId.value && addMode.value === 'platform') {
     if (!addForm.questionId || addForm.questionId <= 0) {
       ElMessage.warning('请输入平台题目 ID')
       return
@@ -947,13 +1433,18 @@ async function submitAddQuestion() {
 
   adding.value = true
   try {
-    await groupApi.addQuestion(groupId.value, payload)
-    ElMessage.success('题目已加入小组题库')
+    if (questionEditingId.value) {
+      await groupApi.updateQuestion(groupId.value, questionEditingId.value, payload)
+      ElMessage.success('题目已更新')
+    } else {
+      await groupApi.addQuestion(groupId.value, payload)
+      ElMessage.success('题目已加入小组题库')
+    }
     addVisible.value = false
     await loadQuestions(true)
   } catch (error) {
     if (isLocalFailure(error)) {
-      ElMessage.error(errorText(error, '添加题目失败'))
+      ElMessage.error(errorText(error, questionEditingId.value ? '修改题目失败' : '添加题目失败'))
     }
   } finally {
     adding.value = false
@@ -989,8 +1480,73 @@ function openInvite() {
   inviteResults.value = []
   inviteTarget.value = null
   inviteContent.value = ''
+  inviteLink.value = ''
   inviteSearching.value = false
+  linkGenerating.value = false
   inviteVisible.value = true
+}
+
+async function generateInviteLink() {
+  linkGenerating.value = true
+  try {
+    const result = await groupApi.createInvitationLink(groupId.value)
+    const link = unwrap<string>(result, '')
+    if (!link) {
+      ElMessage.warning('生成邀请链接失败，请重试')
+      return
+    }
+    inviteLink.value = link
+    await nextTick()
+    inviteLinkInput.value?.select?.()
+  } catch (error) {
+    if (isLocalFailure(error)) {
+      ElMessage.error(errorText(error, '生成邀请链接失败'))
+    }
+  } finally {
+    linkGenerating.value = false
+  }
+}
+
+async function copyInviteLink() {
+  if (!inviteLink.value) return
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(inviteLink.value)
+    } else {
+      inviteLinkInput.value?.select?.()
+      document.execCommand('copy')
+    }
+    ElMessage.success('邀请链接已复制')
+  } catch {
+    inviteLinkInput.value?.select?.()
+    ElMessage.warning('复制失败，请手动复制链接')
+  }
+}
+
+function openBroadcast() {
+  broadcastText.value = ''
+  broadcasting.value = false
+  broadcastVisible.value = true
+}
+
+async function submitBroadcast() {
+  const text = broadcastText.value.trim()
+  if (!text) {
+    ElMessage.warning('请输入广播内容')
+    return
+  }
+  broadcasting.value = true
+  try {
+    await groupApi.sendBroadcast(groupId.value, text)
+    broadcastVisible.value = false
+    ElMessage.success('广播已发送')
+  } catch (error) {
+    if (isLocalFailure(error)) {
+      ElMessage.error(errorText(error, '发送广播失败'))
+    }
+  } finally {
+    broadcasting.value = false
+  }
 }
 
 async function searchInviteUsers() {
@@ -1016,7 +1572,6 @@ async function searchInviteUsers() {
       inviteResults.value = []
       ElMessage.info('没有找到匹配的用户')
     } else {
-      // 搜索接口是 silent 的（为了自定义 404 文案），其他失败必须在这里补提示。
       ElMessage.error(errorText(error, '搜索用户失败'))
       logWarn('搜索邀请用户失败:', error)
     }
@@ -1231,6 +1786,13 @@ async function sendInvite() {
   min-width: 0;
 }
 
+.question-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
 .question-title-row {
   display: flex;
   align-items: center;
@@ -1278,6 +1840,10 @@ async function sendInvite() {
   border-radius: var(--cw-radius);
 }
 
+.record-table :deep(.clickable-row) {
+  cursor: pointer;
+}
+
 .record-title {
   color: var(--cw-text-1);
   font-size: 13px;
@@ -1289,6 +1855,80 @@ async function sendInvite() {
   gap: 8px;
   color: var(--cw-text-2);
   font-size: 13px;
+}
+
+.members-body {
+  min-height: 120px;
+}
+
+.member-section-title {
+  margin: 14px 0 8px;
+  color: var(--cw-text-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.member-section-title:first-child {
+  margin-top: 0;
+}
+
+.member-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--cw-border);
+  border-radius: var(--cw-radius);
+  overflow: hidden;
+}
+
+.member-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--cw-bg-card);
+}
+
+.member-row + .member-row {
+  border-top: 1px solid var(--cw-border);
+}
+
+.member-row.pending {
+  background: var(--cw-bg-page);
+}
+
+.member-row.muted {
+  opacity: 0.7;
+}
+
+.member-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.member-main strong {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: var(--cw-text-1);
+  font-size: 14px;
+}
+
+.member-main span {
+  color: var(--cw-text-3);
+  font-size: 12px;
+}
+
+.member-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  flex: 0 0 auto;
 }
 
 .about-table {
@@ -1363,6 +2003,56 @@ async function sendInvite() {
   gap: 10px;
 }
 
+.invite-link-section {
+  padding: 14px;
+  border: 1px solid var(--cw-border);
+  border-radius: var(--cw-radius);
+  background: var(--cw-bg-page);
+}
+
+.invite-link-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.invite-link-head strong {
+  color: var(--cw-text-1);
+  font-size: 14px;
+}
+
+.invite-link-head p {
+  margin: 4px 0 0;
+  color: var(--cw-text-3);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.invite-link-row {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.invite-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0;
+  color: var(--cw-text-faint);
+  font-size: 12px;
+}
+
+.invite-divider::before,
+.invite-divider::after {
+  content: '';
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--cw-border);
+}
+
 .invite-search {
   display: flex;
   gap: 8px;
@@ -1429,6 +2119,52 @@ async function sendInvite() {
   margin-top: 4px;
 }
 
+.submission-detail {
+  min-height: 160px;
+}
+
+.submission-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  color: var(--cw-text-3);
+  font-size: 12px;
+}
+
+.submission-meta strong {
+  color: var(--cw-text-1);
+  font-size: 15px;
+}
+
+.submission-code {
+  margin: 0;
+  max-height: 52vh;
+  overflow: auto;
+  padding: 14px;
+  border: 1px solid var(--cw-border);
+  border-radius: var(--cw-radius);
+  background: var(--cw-bg-page);
+  color: var(--cw-text-1);
+  font-family: var(--cw-font-mono);
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre;
+}
+
+.leave-tip {
+  margin: 0 0 12px;
+  color: var(--cw-text-2);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.leave-select {
+  width: 100%;
+  margin-bottom: 10px;
+}
+
 .dialog-footer {
   display: flex;
   justify-content: flex-end;
@@ -1482,12 +2218,26 @@ async function sendInvite() {
     width: 100%;
   }
 
+  .member-row {
+    flex-wrap: wrap;
+  }
+
+  .member-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
   .form-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .add-form {
     max-height: 48vh;
+  }
+
+  .invite-link-row {
+    align-items: stretch;
+    flex-direction: column;
   }
 
   .record-table :deep(.el-table__body-wrapper) {

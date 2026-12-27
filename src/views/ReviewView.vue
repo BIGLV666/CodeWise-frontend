@@ -7,13 +7,13 @@
         <div class="overview-copy">
           <span class="eyebrow">今日复习 · {{ todayLabel }}</span>
           <h1>{{ todayHeading }}</h1>
-          <p>从这里进入题目，提交后将按你的复习设置记录结果。想找之前的错题，可以前往学习报告。</p>
+          <p>从这里进入题目，提交后将按你的复习设置记录结果。想调整复习安排，可以前往复习计划。</p>
 
           <div class="overview-actions">
             <el-button type="primary" :disabled="loading || !filteredTasks.length" @click="startReview">
               开始复习
             </el-button>
-            <el-button plain @click="navigateTopLevel(router, '/report')">查看错题</el-button>
+            <el-button plain @click="navigateTopLevel(router, '/plan')">查看复习计划</el-button>
             <el-button plain @click="goFavorites">查看收藏</el-button>
           </div>
         </div>
@@ -261,7 +261,7 @@ import reviewApi, { type ReviewConfig, type ReviewQuestionDto, type ReviewRecord
 import ReviewHistoryDrawer from '@/components/review/ReviewHistoryDrawer.vue'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import { navigateTopLevel } from '@/utils/navigation'
-import { key, tagsOf } from '@/utils/learningReport'
+import { key, tagsOf } from '@/utils/questionMeta'
 
 type ReviewQuestion = ReviewQuestionDto & {
   questionId: string

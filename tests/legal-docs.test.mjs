@@ -243,7 +243,7 @@ const NAV_HOSTS = ['src/components/layout/AppNavBar.vue']
 
 test('学生工作区使用带桌面帮助和手机声明入口的共用导航栏', () => {
   for (const page of [
-    'Home', 'Favorites', 'Plan', 'Notes', 'Review', 'LearningReport', 'Inbox',
+    'Home', 'Favorites', 'Plan', 'Notes', 'Review', 'Inbox',
     'Profile', 'Agent', 'Discussion', 'DiscussionDetail', 'DiscussionCompose',
   ]) {
     assert.match(read('src/views/' + page + 'View.vue'), /<AppNavBar\b/, page + ' 缺少共用导航')

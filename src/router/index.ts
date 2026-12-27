@@ -16,7 +16,6 @@ const router = createRouter({
     { path: '/plan', name: 'plan', component: () => import('@/views/PlanView.vue'), meta: { stack: 'root' } },
     { path: '/notes', name: 'notes', component: () => import('@/views/NotesView.vue'), meta: { stack: 'root' } },
     { path: '/review', name: 'review', component: () => import('@/views/ReviewView.vue'), meta: { stack: 'root' } },
-    { path: '/report', name: 'report', component: () => import('@/views/LearningReportView.vue'), meta: { stack: 'root' } },
     { path: '/inbox', name: 'inbox', component: () => import('@/views/InboxView.vue'), meta: { stack: 'root' } },
     { path: '/discuss', name: 'discuss', component: () => import('@/views/DiscussionView.vue'), meta: { stack: 'root' } },
     { path: '/profile', name: 'profile', component: () => import('@/views/ProfileView.vue'), meta: { stack: 'root' } },

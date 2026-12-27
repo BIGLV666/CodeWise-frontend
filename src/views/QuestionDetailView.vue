@@ -979,7 +979,7 @@ const goBack = () => {
   }
   navigateBack(
     router,
-    from === '/review' || from === '/report' || from === '/profile' || from === '/inbox' ? from : '/home',
+    from === '/review' || from === '/profile' || from === '/inbox' ? from : '/home',
   )
 }
 

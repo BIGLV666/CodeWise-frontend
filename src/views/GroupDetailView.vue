@@ -1324,7 +1324,7 @@ async function submitEdit() {
   editSaving.value = true
   try {
     await groupApi.updateGroup({
-      groupId: groupId.value,
+      groupId: Number(groupId.value),
       groupName,
       groupDescription: editForm.groupDescription.trim() || undefined,
       groupType: editForm.groupType,

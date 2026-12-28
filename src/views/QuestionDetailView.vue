@@ -11,8 +11,17 @@
       @addQuestionToReview="addQuestionToReview"
     />
 
+    <!-- 小组题目加载失败 / 非成员 / 已移出小组时的占位 -->
+    <div v-if="blockState" class="page-state">
+      <el-empty :description="blockState.description" :image-size="88">
+        <el-button v-if="blockState.actionPath" type="primary" @click="router.push(blockState.actionPath)">
+          {{ blockState.actionLabel }}
+        </el-button>
+      </el-empty>
+    </div>
+
     <!-- ====== 主内容 ====== -->
-    <div class="main-container" ref="containerRef" :class="{ 'mobile-mode': isPhone }">
+    <div v-show="!blockState" class="main-container" ref="containerRef" :class="{ 'mobile-mode': isPhone }">
       <!-- 手机档：题目 / 代码 / 结果 三档切换。
            双栏在 375px 下会把编辑器压到 150px 左右，所以窄屏改成同一区域切换显示；
            各档用 v-show 保留 DOM，Monaco 不会被反复销毁重建。 -->
@@ -37,6 +46,14 @@
         class="left-panel"
         :style="isPhone ? undefined : { width: leftWidth + 'px' }"
       >
+        <el-alert
+          v-if="questionStatusAlert"
+          :title="questionStatusAlert"
+          type="warning"
+          show-icon
+          :closable="false"
+          class="group-status-alert"
+        />
         <QuestionInfoTabs
           v-model:active-tab="activeTab"
           :question-data="questionData"
@@ -92,7 +109,7 @@
             <el-option label="JavaScript" value="javascript" :disabled="isFunctionQuestion" />
           </el-select>
           <el-tag v-if="isFunctionQuestion" size="small" type="warning" effect="dark">核心函数 · Java</el-tag>
-          <el-button type="primary" round @click="handleSubmit()" :loading="submitting">提交</el-button>
+          <el-button type="primary" round @click="handleSubmit()" :loading="submitting" :disabled="submissionBlocked">提交</el-button>
           <el-button round :icon="VideoPlay" @click="handleDebug">调试</el-button>
           <el-badge :is-dot="aiHasUpdate" class="ai-entry-badge">
             <el-button
@@ -204,7 +221,8 @@ import { marked } from 'marked'
 import websocketService from '@/utils/WebSocket'
 import { useJudgeReceipt } from '@/composables/useJudgeReceipt'
 import aiApi, { type RealtimeAnalysisChange } from '@/api/aiApi'
-import { errorText, isLocalFailure } from '@/api/request'
+import groupApi, { type GroupQuestionDetail } from '@/api/groupApi'
+import { errorText, isLocalFailure, unwrap } from '@/api/request'
 import questionApi from '@/api/questionApi'
 import userApi from '@/api/userApi'
 import reviewApi from '@/api/reviewApi'
@@ -237,8 +255,28 @@ const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 
+const routeParam = (key: string) => {
+  const raw = route.params?.[key]
+  return String(Array.isArray(raw) ? raw[0] : raw ?? '')
+}
+const routeGroupId = computed(() => routeParam('groupId'))
+const routeGroupQuestionId = computed(() => routeParam('groupQuestionId'))
+/** 小组做题路由复用本页：详情走小组接口、提交带 GROUP 场景与 groupId。 */
+const isGroupMode = computed(() => route.name === 'group-question' || Boolean(routeGroupQuestionId.value))
+
 // ====== 数据 ======
 const questionData = ref<any>(null)
+const resolvedQuestionId = ref('')
+const blockState = ref<{ description: string; actionLabel?: string; actionPath?: string } | null>(null)
+const submissionBlocked = computed(
+  () => isGroupMode.value && (questionData.value?.status === 0 || questionData.value?.status === 2),
+)
+const questionStatusAlert = computed(() => {
+  if (!isGroupMode.value) return ''
+  if (questionData.value?.status === 0) return '该题目已下架，暂时无法提交'
+  if (questionData.value?.status === 2) return '该题目正在审核中，暂时无法提交'
+  return ''
+})
 const isFunctionQuestion = computed(() => questionData.value?.questionType === 'FUNCTION')
 const canGenerateRandomTests = computed(() => isFunctionQuestion.value && userStore.isAdmin)
 const routeTab = Array.isArray(route.query.tab) ? route.query.tab[0] : route.query.tab
@@ -275,6 +313,9 @@ const LEGACY_CODE_LANGUAGES = ['cpp', 'c', 'java', 'python', 'go', 'csharp', 'ja
 const CODE_EXPIRE_TIME = 7 * 24 * 60 * 60 * 1000
 
 const getCurrentQuestionId = () => {
+  if (isGroupMode.value) {
+    return resolvedQuestionId.value || (questionData.value?.questionId != null ? String(questionData.value.questionId) : '')
+  }
   const questionId = route.query.questionId
   return Array.isArray(questionId) ? questionId[0] : questionId
 }
@@ -344,7 +385,8 @@ const onLanguageChange = (lang: string) => {
   }
 }
 // ====== 提交代码 ======
-const getSubmitScene = (): 'NORMAL' | 'REVIEW' | 'PLAN' => {
+const getSubmitScene = (): 'NORMAL' | 'REVIEW' | 'PLAN' | 'GROUP' => {
+  if (isGroupMode.value) return 'GROUP'
   const from = Array.isArray(route.query.from) ? route.query.from[0] : route.query.from
   if (from === '/review') return 'REVIEW'
   if (from === '/plan') return 'PLAN'
@@ -353,13 +395,14 @@ const getSubmitScene = (): 'NORMAL' | 'REVIEW' | 'PLAN' => {
 
 const handleSubmit = async () => {
   if (submitting.value) return
+  if (submissionBlocked.value) { ElMessage.warning('该题目当前不可提交'); return }
   if (!editor) { ElMessage.warning('编辑器未初始化'); return }
   const code = editor.getValue()
   if (!code.trim()) { ElMessage.warning('请先编写代码'); return }
 
   saveCode(selectedLanguage.value, code)
 
-  const questionId = route.query.questionId
+  const questionId = getCurrentQuestionId()
   if (!questionId) { ElMessage.error('缺少题目 ID'); return }
 
   const attempt = {
@@ -384,6 +427,7 @@ const handleSubmit = async () => {
       questionId: Number(questionId),
       questionTitle: questionData.value?.title || '',
       submitScene: getSubmitScene(),
+      groupId: isGroupMode.value ? routeGroupId.value : undefined,
     })
     if (!receipt.owns(attempt)) return
     if (response.code !== 200) throw new Error('提交未成功')
@@ -628,7 +672,7 @@ const renderContent = (content: string) => {
 // ====== 获取提交记录 ======
 const loadSubmissions = async () => {
   if (submissionsLoaded.value) return
-  const questionId: any = route.query.questionId
+  const questionId: any = getCurrentQuestionId()
   if (!questionId) return
   submissionsLoading.value = true
   try {
@@ -689,24 +733,71 @@ const formatTime = (time: string) => {
 }
 
 // ====== 加载题目 ======
+const afterQuestionLoaded = async () => {
+  if (questionData.value?.questionType === 'FUNCTION') {
+    selectedLanguage.value = 'java'
+    await Promise.all([loadSubmissions(), loadCurrentUserRole()])
+  }
+  initDebugCases()
+  hasUserModified.value = false  // ✅ 确保标记为 false
+  const savedCode = loadCode(selectedLanguage.value)
+  if (savedCode) {
+    setTimeout(() => { if (editor) editor.setValue(savedCode) }, 500)
+  }
+}
+
+const loadGroupQuestion = async () => {
+  const groupId = routeGroupId.value
+  const groupQuestionId = routeGroupQuestionId.value
+  const backToGroup = { actionLabel: '返回小组', actionPath: groupId ? `/groups/${groupId}` : '/groups' }
+  if (!groupId || !groupQuestionId) {
+    blockState.value = { description: '缺少小组题目参数', ...backToGroup }
+    return
+  }
+  const questionResult = await groupApi.getQuestion(groupId, groupQuestionId, true).then(
+    (value) => ({ ok: true as const, value }),
+    (reason) => ({ ok: false as const, reason }),
+  )
+  if (!questionResult.ok) {
+    const reason = questionResult.reason as { bizCode?: number } | null
+    if (reason?.bizCode === 4041101) {
+      blockState.value = {
+        description: '你不是该小组成员，加入后才能查看和提交题目',
+        actionLabel: '去小组页加入',
+        actionPath: `/groups/${groupId}`,
+      }
+    } else if (reason?.bizCode === 4041102 || reason?.bizCode === 4041104) {
+      blockState.value = { description: '题目不存在，或已被移出小组题库', ...backToGroup }
+    } else {
+      blockState.value = { description: errorText(questionResult.reason, '题目加载失败，请稍后重试'), ...backToGroup }
+    }
+    return
+  }
+  const detail = unwrap<GroupQuestionDetail | null>(questionResult.value, null)
+  if (!detail?.questionDto || detail.questionDto.questionId == null) {
+    blockState.value = { description: '题目不存在，或已被移出小组题库', ...backToGroup }
+    return
+  }
+  questionData.value = detail.questionDto
+  resolvedQuestionId.value = String(detail.questionDto.questionId)
+  await afterQuestionLoaded()
+}
+
 const loadQuestion = async () => {
-  const questionId: any = route.query.questionId
-  if (!questionId) { ElMessage.error('缺少题目 ID'); return }
   loading.value = true
+  blockState.value = null
   try {
+    if (isGroupMode.value) {
+      await loadGroupQuestion()
+      return
+    }
+    const questionId: any = route.query.questionId
+    if (!questionId) { ElMessage.error('缺少题目 ID'); return }
     const response: any = await questionApi.getQuestionById(questionId)
     if (response.code === 200) {
       questionData.value = response.data
-      if (response.data?.questionType === 'FUNCTION') {
-        selectedLanguage.value = 'java'
-        await Promise.all([loadSubmissions(), loadCurrentUserRole()])
-      }
-      initDebugCases()
-      hasUserModified.value = false  // ✅ 确保标记为 false
-      const savedCode = loadCode(selectedLanguage.value)
-      if (savedCode) {
-        setTimeout(() => { if (editor) editor.setValue(savedCode) }, 500)
-      }
+      resolvedQuestionId.value = String(response.data?.questionId ?? questionId ?? '')
+      await afterQuestionLoaded()
     }
   } catch (error: any) {
     logWarn('加载失败:', error)
@@ -968,6 +1059,10 @@ const clearResult = () => {
 }
 
 const goBack = () => {
+  if (isGroupMode.value) {
+    navigateBack(router, routeGroupId.value ? `/groups/${routeGroupId.value}` : '/groups')
+    return
+  }
   const from = Array.isArray(route.query.from) ? route.query.from[0] : route.query.from
   if (from === '/favorites') {
     const favoriteId = Array.isArray(route.query.favoriteId) ? route.query.favoriteId[0] : route.query.favoriteId
@@ -1063,7 +1158,7 @@ const loadFavoriteOptions = async () => {
 }
 
 const handleFavoriteQuestion = async () => {
-  const questionId = Array.isArray(route.query.questionId) ? route.query.questionId[0] : route.query.questionId
+  const questionId = getCurrentQuestionId()
   if (!questionId) {
     ElMessage.warning('缺少题目 ID')
     return
@@ -1074,7 +1169,7 @@ const handleFavoriteQuestion = async () => {
 }
 
 const confirmAddFavorite = async () => {
-  const questionId = Array.isArray(route.query.questionId) ? route.query.questionId[0] : route.query.questionId
+  const questionId = getCurrentQuestionId()
   if (!questionId) {
     ElMessage.warning('缺少题目 ID')
     return
@@ -1098,7 +1193,7 @@ const confirmAddFavorite = async () => {
 }
 //=======添加题目到复习计划=======
 const addQuestionToReview = async () => {
-  const questionId = Array.isArray(route.query.questionId) ? route.query.questionId[0] : route.query.questionId
+  const questionId = getCurrentQuestionId()
   if (!questionId) {
     ElMessage.warning('缺少题目 ID')
     return
@@ -1328,7 +1423,7 @@ const handleDebug = async () => {
       userId: getCurrentUserId(),
       code: code,
       language: selectedLanguage.value,
-      questionId: Number(route.query.questionId),
+      questionId: Number(getCurrentQuestionId()),
       tests: debugTestCases.value.map(tc => ({
         input: tc.input,
         output: tc.expectedOutput || '',
@@ -1452,6 +1547,20 @@ onBeforeUnmount(() => {
   flex-direction: column;
   background: var(--cw-bg-page);
   overflow: hidden;
+}
+
+.page-state {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  min-height: 0;
+}
+
+.group-status-alert {
+  margin: 10px 12px 0;
+  flex: 0 0 auto;
 }
 
 .main-container {

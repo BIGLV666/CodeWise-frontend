@@ -26,23 +26,29 @@ const compiled = ts.transpileModule(source + `
  globalThis.testView = {
    receipt, clearResult, handleSubmit, handleDebug, setupJudgeSubscriptions, debugTestCases, debugging,
    judgeResult, parsedTestData, submitting, selectedTestCaseIndex,
+   loadQuestion, questionData, blockState, isGroupMode, getCurrentQuestionId,
    setEditor(value) { editor = { getValue: () => value, getModel: () => null, layout() {} } },
  }
 `, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText
 
-function fixture(t, from) {
+function fixture(t, from, options = {}) {
   const listeners = new Map()
   const destinations = new Map()
   const requests = []
   const notices = []
   const mounted = []
   const store = reactive({ userDto: { userId: 2 }, isAdmin: false })
-  const route = { query: { questionId: '7', from } }
+  const route = {
+    name: options.name,
+    params: options.params || {},
+    query: options.query || { questionId: '7', from },
+  }
   const api = {
     submitCode: async (payload) => { requests.push(payload); return { code: 200, data: 11 } },
     debug: async (payload) => { requests.push(payload); return { code: 200, data: '83e2bd89-4c08-4608-a581-a5542ac79e09' } },
     getQuestionById: async () => ({ code: 200, data: { title: 'Test', sampleInput: '1', sampleOutput: '2' } }),
   }
+  const groupApi = options.groupApi || { getQuestion: async () => ({ code: 200, data: null }) }
   const context = vm.createContext({
     useJudgeReceipt: receiptModule.exports.useJudgeReceipt, ref, computed, watch, nextTick,
     onMounted: (callback) => mounted.push(callback), onBeforeUnmount: () => {},
@@ -66,7 +72,8 @@ function fixture(t, from) {
       unsubscribe: (event) => destinations.delete(event),
       on: (event, callback) => { listeners.set(event, callback); return () => listeners.delete(event) },
     },
-    questionApi: api, aiApi: {}, userApi: {}, reviewApi: {},
+    questionApi: api, groupApi, aiApi: {}, userApi: {}, reviewApi: {},
+    unwrap: (response, fallback) => response?.data ?? response ?? fallback,
     ElMessage: Object.fromEntries(['success', 'error', 'warning', 'info'].map((key) => [key, (text) => notices.push({ key, text })])),
     console: { log() {}, warn() {}, error() {} },
     setInterval: () => 1, clearInterval() {}, setTimeout: () => 1, clearTimeout() {},
@@ -93,6 +100,53 @@ for (const [from, scene] of [[undefined, 'NORMAL'], ['/unknown', 'NORMAL'], ['/r
     assert.equal(requests[0].questionId, 7)
   })
 }
+
+test('小组做题路由复用题目详情页并提交 GROUP 场景', async (t) => {
+  const { state, requests } = fixture(t, undefined, {
+    name: 'group-question',
+    params: { groupId: '12', groupQuestionId: '34' },
+    query: {},
+    groupApi: {
+      getQuestion: async () => ({
+        code: 200,
+        data: {
+          groupQuestionId: '34',
+          questionDto: {
+            questionId: 7,
+            title: '小组题',
+            description: '题面',
+            sampleInput: '1',
+            sampleOutput: '2',
+            status: 1,
+          },
+        },
+      }),
+    },
+  })
+  await state.loadQuestion()
+  assert.equal(state.questionData.value?.title, '小组题')
+  assert.equal(state.isGroupMode.value, true)
+  assert.equal(state.getCurrentQuestionId(), '7')
+  assert.equal(state.blockState.value, null)
+  await state.handleSubmit()
+  assert.equal(requests[0].submitScene, 'GROUP')
+  assert.equal(requests[0].groupId, '12')
+  assert.equal(requests[0].questionId, 7)
+})
+
+test('小组非成员在详情页展示引导而不是空白', async (t) => {
+  const bizError = new Error('不是小组成员')
+  bizError.bizCode = 4041101
+  const { state } = fixture(t, undefined, {
+    name: 'group-question',
+    params: { groupId: '12', groupQuestionId: '34' },
+    query: {},
+    groupApi: { getQuestion: async () => { throw bizError } },
+  })
+  await state.loadQuestion()
+  assert.match(state.blockState.value?.description || '', /不是该小组成员/)
+  assert.equal(state.blockState.value?.actionPath, '/groups/12')
+})
 
 test('accepted debug UUID waits for WebSocket and does not populate result', async (t) => {
   const { state, requests, listeners } = fixture(t)
